@@ -210,7 +210,7 @@ if SMOKE_TEST_LINK:
                                          mask=e['mask'], defaults=defaults)), flush=True)
         out = client.predict({'video': handle_file(str(clip_path(e['clip'])))}, e['source'], e['target'], edit_type,
                              e['region'], test.get('backbone', 'Stable Diffusion 1.4'), e['mask'],
-                             app.STANDARD, 8, 0, e['seconds'], guidance, self_r, cross_r, blend, npi, sharing, 0, False, True,
+                             app.STANDARD, 8, 0, e['seconds'], guidance, self_r, cross_r, blend, npi, sharing, 0, False, True, True,
                              api_name='/edit')
         summary, metrics = out[7], out[3]
         print('LINK_TEST_SUMMARY', json.dumps(summary), flush=True)
