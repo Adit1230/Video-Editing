@@ -13,7 +13,8 @@ second diffusion pass. This cuts foreground flicker by 44-66 % on objects that k
 **Frame context.** In every SD self-attention layer each frame attends to itself, the middle reference frame and
 the previous frame (`self_attention_context='self_reference_previous'`). The same context is used for inversion,
 source replay, the edit and both passes. It was chosen by the ablation in `experiments/notes/TEMPORAL_ABLATION.md`,
-and the app can switch it (*Frame context*).
+and the app can switch it (*Frame context*). Choose *Normal (previous method)* to run the earlier process
+(reference-only sharing at all layers, `configs/normal_sd14.json`), which produced the v4 scores below.
 
 ## What is in this folder
 

@@ -456,7 +456,9 @@ FateZero sparse-causal reference-only attention; the only mode that uses `sparse
 
 The same context is used for inversion, source replay, the edit, and both passes of the temporal-consistency method.
 It is part of the inversion-cache key, so changing it never reuses a stale inversion. CogVideoX keeps its own joint
-attention and accepts only `self_reference`. In the app the setting is *Frame context (SD models)*. The comparison
+attention and accepts only `self_reference`. In the app the setting is *Frame context (SD models)*; its *Normal (previous method)* entry (and
+`configs/normal_sd14.json`) runs the process used before this change: `legacy_reference` with
+`sparse_least_channel=320`, together with the same two-pass temporal consistency. The comparison
 that chose the default is `../experiments/notes/TEMPORAL_ABLATION.md`.
 
 Other options added with it, all off by default: `inversion_anderson` (Anderson-accelerated fixed-point

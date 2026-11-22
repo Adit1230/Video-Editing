@@ -31,6 +31,7 @@ APPEARANCE, TEXTURE, OBJECT, STYLE = ('Colour (local)', 'Texture / material (loc
 # (reference = the middle frame). The default is used by inversion, source replay, the edit and both passes of the
 # final two-pass method; the alternatives were compared in experiments/notes/TEMPORAL_ABLATION.md.
 DEFAULT_CONTEXT = 'Self + reference + previous'
+NORMAL_MODE = 'Normal (previous method: reference only, all layers)'
 SHARING = {
     'Self only': 'self', 'Self + reference': 'self_reference',
     'Self + previous': 'self_previous', 'Self + next': 'self_next',
@@ -39,7 +40,11 @@ SHARING = {
     'Self + previous + next': 'self_previous_next',
     'Self + reference + previous + next': 'self_reference_previous_next',
     'Reference only (original FateZero)': 'legacy_reference',
+    NORMAL_MODE: 'legacy_reference',
 }
+# Normal mode reproduces the method used before the frame-context study (and for the v4 scores in the README):
+# reference-only sharing at all resolutions (320 channels and up). Plain "Reference only" uses FateZero's 640.
+SPARSE_CHANNEL = {NORMAL_MODE: 320}
 # Defaults per edit type. Colour/object come from the flower ablation and app tests, style from the style
 # sweeps and texture from the Video Editing-clip demo sweep. Frame contexts are compared separately.
 EDIT_TYPES = {
@@ -183,7 +188,8 @@ class Editor:
             edit_profile='improved', compute_metrics=False,
             stream_profile=False)  # the shipped configs profile with GPU syncs; ordinary runs should not
         if family == 'image':
-            config.update(self_attention_context=SHARING[sharing], zero_temporal_bias=True)
+            config.update(self_attention_context=SHARING[sharing], zero_temporal_bias=True,
+                          sparse_least_channel=SPARSE_CHANNEL.get(sharing, 640))
         # Keyframe propagation needs an object region and an image backbone; style edits change the whole frame.
         config.update(v4_settings(bool(temporal and family == 'image' and region_words)))
         return config
@@ -300,6 +306,7 @@ Another edit of the same clip with the same original description reuses the inve
 If Grounded-SAM 2 finds nothing for the region words, switch *Edit region from* to *Attention*.
 Every SD frame attends to itself; *Frame context* adds the reference (middle) and/or neighbouring frames. The
 default, self + reference + previous, gave the steadiest edits in our comparison.
+*Normal (previous method)* runs the process we used before that study: reference-only sharing at all layers.
 
 **Temporal consistency (on by default for local edits with SD 1.4/2.1).** The middle edited frame is copied to the
 other frames along the original video's optical flow (RAFT, forward-backward checked), and only the regions that
