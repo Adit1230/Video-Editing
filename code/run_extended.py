@@ -38,8 +38,8 @@ def inverse_ddim(epsilon,t,previous,scheduler):
 
 def inversion_key(c,paths,checkpoint_identity):
     keys=('backend','model_id','model_revision','source_prompt','steps','size','frames','seed',
-          'inversion_method','inversion_iterations','inversion_relaxation','cache_attention',
-          'sparse_least_channel','zero_temporal_bias','anchor_frames','flow_attention','flow_strength','flow_method','motion_from_mask','motion_sigma','attention_storage','attention_layers','attention_heads','attention_max_queries','attention_query_chunk','edit_words','vae_fp32')
+          'inversion_method','inversion_iterations','inversion_relaxation','inversion_anderson','cache_attention',
+          'transformer_dtype','self_attention_context','sparse_least_channel','zero_temporal_bias','attention_storage','attention_layers','attention_heads','attention_max_queries','attention_query_chunk','edit_words','vae_fp32')
     if c.get('attention_storage')=='stream':
         keys=tuple(k for k in keys if k not in ('cache_attention','attention_layers','attention_heads','attention_max_queries','attention_query_chunk','edit_words'))
     h=hashlib.sha256(json.dumps({k:c.get(k) for k in keys},sort_keys=True).encode())
@@ -53,6 +53,8 @@ def inversion_key(c,paths,checkpoint_identity):
 class ExtendedEditor:
     def __init__(self,backend,recorder,c):
         self.b,self.r,self.c=backend,recorder,c
+        self.inversion_trace={}
+        self.inversion_states={};self.forward_deviation={};self.keep_states=False
         self.mask_sum=None;self.mask_count=0
 
     def capture_mask(self,grid):
@@ -110,6 +112,8 @@ class ExtendedEditor:
     @torch.inference_mode()
     def invert(self,clean):
         latent=clean.clone()
+        self.keep_states=bool(self.c.get('inversion_trace')) or self.c.get('source_trajectory','replay') in ('inversion','anchor')
+        if self.keep_states:self.inversion_states={-1:clean.detach().float().cpu()}
         embeddings=self.b.embed(self.c['source_prompt'])
         iterations=1 if self.c['inversion_method']=='direct' else self.c['inversion_iterations']
         stream=self.c.get('attention_storage')=='stream'
@@ -120,10 +124,13 @@ class ExtendedEditor:
                 self.r.begin('invert' if final and not stream else 'off',i)
                 output=self.source_prediction(guess.to(clean.dtype),t,embeddings).float()
                 return to_epsilon(output,guess,t,self.b.scheduler)
+            trace=[] if self.c.get('inversion_trace') else None
             try:
                 latent=fixed_point_solve(previous,evaluate,
                     lambda eps,anchor:inverse_ddim(eps,t,anchor,self.b.scheduler),
-                    iterations,self.c['inversion_relaxation']).to(clean.dtype)
+                    iterations,self.c['inversion_relaxation'],trace=trace,anderson=self.c.get('inversion_anderson',0)).to(clean.dtype)
+                if trace is not None:self.inversion_trace[int(t)]=trace
+                if self.keep_states:self.inversion_states[int(t)]=latent.detach().float().cpu()
                 if not torch.isfinite(latent).all():raise RuntimeError('Nonfinite inversion latent. Lower inversion_relaxation or change model precision.')
                 self.r.finish()
             finally:
@@ -153,11 +160,19 @@ class ExtendedEditor:
         self.r.align(self.b.ids(self.c['source_prompt']),self.b.ids(prompt))
         try:
             for i,t in enumerate(tqdm(self.b.scheduler.timesteps,desc=f'{self.b.device} paired source/edit')):
+                if self.inversion_states and int(t) in self.inversion_states:   # diagnostics: drift of the replay from the inversion path
+                    ref=self.inversion_states[int(t)];self.forward_deviation[int(t)]=float((source.float().cpu()-ref).norm()/ref.norm())
+                forced=self.c.get('source_trajectory','replay')=='inversion'
+                if forced:source=self.inversion_states[int(t)].to(device=noisy.device,dtype=noisy.dtype)   # source path = the inversion states, not a drifting replay
                 try:
                     self.r.begin('source',i)
                     prediction,source_time=self.stream_forward(source,t,source_embeddings,source_scheduler,source=True)
                     self.stream_performance['source_forward_s']+=source_time
-                    next_source=source_scheduler.step(prediction,t,source,eta=0.).prev_sample.to(noisy.dtype)
+                    source_step=source_scheduler.step(prediction,t,source,eta=0.)
+                    next_source=source_step.prev_sample.to(noisy.dtype)
+                    if forced:
+                        back=int(t)-source_scheduler.config.num_train_timesteps//source_scheduler.num_inference_steps
+                        next_source=self.inversion_states[back if back>=0 else -1].to(device=noisy.device,dtype=noisy.dtype)
                     self.r.finish()  # keep current maps for the edit, without an inversion archive
                     self.r.begin('edit',i)
                     self.capture_mask(tuple(edited.shape[2:]))
@@ -167,8 +182,13 @@ class ExtendedEditor:
                     if guidance>1:
                         unconditional,conditioned=output.chunk(2)
                         output=unconditional+guidance*(conditioned-unconditional)
-                    edited=target_scheduler.step(output,t,edited,eta=0.).prev_sample.to(noisy.dtype)
-                    edited=self.blend(edited,next_source,i)
+                    target_step=target_scheduler.step(output,t,edited,eta=0.)
+                    edited=target_step.prev_sample.to(noisy.dtype)
+                    reference=next_source
+                    if self.c.get('source_trajectory','replay')=='anchor':   # background pinned to the true trajectory; attention maps still from the replay
+                        back=int(t)-source_scheduler.config.num_train_timesteps//source_scheduler.num_inference_steps
+                        reference=self.inversion_states[back if back>=0 else -1].to(device=noisy.device,dtype=noisy.dtype)
+                    edited=self.blend(edited,reference,i)
                     source=next_source
                     if not torch.isfinite(source).all() or not torch.isfinite(edited).all():
                         raise RuntimeError('Nonfinite paired denoising latent')
@@ -184,6 +204,8 @@ class ExtendedEditor:
               f'total {self.stream_performance["paired_total_s"]:.2f} s. '
               f'GPU cache peak {self.r.stats["stream_peak_gpu_bytes"]/2**30:.2f} GiB; '
               f'Attention-cache transfers D2H {self.r.stats["d2h_bytes"]/2**30:.2f} / H2D {self.r.stats["h2d_bytes"]/2**30:.2f} GiB.',flush=True)
+        if self.inversion_states and -1 in self.inversion_states:
+            ref=self.inversion_states[-1];self.forward_deviation[-1]=float((source.float().cpu()-ref).norm()/ref.norm())
         return edited,source
 
     @torch.inference_mode()
@@ -251,18 +273,6 @@ def main(config):
         recorder=SourceAttention(root,c['steps'],c,mask)
         recorder.disk_manager=cache_disk
         backend=load_backend(c,recorder,source,revision)
-        if c.get('flow_attention',False):
-            if c['backend']=='cogvideox_2b':raise ValueError('flow_attention needs an image backbone (sd14/sd21)')
-            from flow_traj import trajectories
-            side=c['size']//8
-            object_masks=None
-            if c.get('motion_from_mask',False):
-                if mask is None:raise ValueError('motion_from_mask needs a segmentation mask (sam2/grounded_sam2/file)')
-                object_masks=(mask[:,0] if mask.ndim==4 else mask).float()
-            backend.pipe.unet.flow=trajectories([im.resize((c['size'],c['size'])) for im in images],
-                grids=tuple(side>>k for k in range(4)),device=str(device),method=c.get('flow_method','raft'),
-                masks=object_masks,motion_sigma=c.get('motion_sigma',12.),mask_paths=c.get('motion_from_mask',False),
-                paths_out=out/'motion_paths.mp4')
         backend.scheduler.set_timesteps(c['steps'],device=device)
         recorder.tokens=source_tokens(backend,c['source_prompt'],c.get('edit_words',[]))
         if c['mask_backend'] in ('attention','hybrid') and c.get('edit_words') and not recorder.tokens:
@@ -281,6 +291,9 @@ def main(config):
                 try:
                     state=torch.load(state_path,map_location='cpu',weights_only=True)
                     if not torch.is_tensor(state['noisy']):raise ValueError('Invalid latent state')
+                    if c.get('source_trajectory','replay') in ('inversion','anchor'):
+                        if not state.get('states'):raise ValueError('Cached inversion has no stored states')   # rebuild below
+                        editor.inversion_states={int(k):v for k,v in state['states'].items()}
                 except Exception as exc:
                     print(f'Rebuilding unreadable inversion cache ({type(exc).__name__}).',flush=True)
                     cache_disk.reset();state=None
@@ -293,7 +306,7 @@ def main(config):
                 if not torch.isfinite(clean).all():raise RuntimeError('Video VAE produced nonfinite latents')
                 if not stream and hasattr(backend,'prepare_attention_cache'):backend.prepare_attention_cache(clean)
                 noisy=editor.invert(clean)
-                atomic_save({'noisy':noisy.cpu()},state_path,torch.save)
+                atomic_save({'noisy':noisy.cpu(),'states':editor.inversion_states if editor.keep_states else None},state_path,torch.save)
                 cache_disk.mark_complete()
                 del clean
             reconstruction=None
@@ -305,6 +318,8 @@ def main(config):
                 if c.get('reconstruct',False):
                     reconstruction=backend.decode(source_latents)[:len(images)]
                     export_video(reconstruction,out/'reconstruction.mp4',fps)
+                    rec_dir=out/'reconstruction_frames';rec_dir.mkdir(exist_ok=True)   # lossless copies, for background/inversion diagnostics
+                    for i,image in enumerate(reconstruction):image.save(rec_dir/f'{i:05d}.png')
                 result=backend.decode(edited_latents)[:len(images)]
             elif c.get('reconstruct',False):
                 reconstruction=backend.decode(editor.denoise(noisy,c['source_prompt']))[:len(images)]
@@ -312,7 +327,9 @@ def main(config):
             if not stream:result=backend.decode(editor.denoise(noisy,c['target_prompt'],edit=True))[:len(images)]
         if len(result)!=len(images):raise RuntimeError('Native decoder frame count does not match source')
         if c.get('propagate',False):
-            # Keyframe edit carried along the source motion; SD only fills newly visible areas (propagate.py).
+            # Final method, pass 1: the edited middle frame is copied along the source video's optical flow and SD
+            # only refines what cannot be copied (propagate.py). Pass 2 re-renders just those regions (second_pass.py).
+            # Both passes denoise through the same UNet adapter, so they use the same self-attention frame context.
             from propagate import propagate
             raw=out/'edited_unpropagated_frames';raw.mkdir(exist_ok=True)
             for i,image in enumerate(result):image.save(raw/f'{i:05d}.png')
@@ -323,30 +340,10 @@ def main(config):
             result,prop_stats,prop_info=propagate(backend,editor,c,result,images,object_mask,device,out=out,fps=fps)
             (out/'propagation.json').write_text(json.dumps(prop_stats,indent=2))
             if c.get('second_pass',False):
-                # Pass 2: invert the propagated tiger video part-way with the target prompt and re-render only the
-                # regions pass 1 could not copy reliably (second_pass.py).
-                from second_pass import second_pass,second_pass_attention
+                from second_pass import second_pass
                 export_video(result,out/'edited_pass1.mp4',fps)
-                run_pass=second_pass_attention if c.get('second_pass_mode','plain')=='attention' else second_pass
-                result,pass2_stats=run_pass(backend,editor,c,result,prop_info,device,out=out,fps=fps)
+                result,pass2_stats=second_pass(backend,editor,c,result,prop_info,device,out=out,fps=fps)
                 (out/'second_pass.json').write_text(json.dumps(pass2_stats,indent=2))
-            if c.get('second_keyframe',False):
-                # Keyframe 2 = a pass-2 frame whose head was redrawn once; later frames copy from it (propagate.py).
-                from propagate import second_keyframe
-                export_video(result,out/'edited_one_keyframe.mp4',fps)
-                result,key2_stats=second_keyframe(c,result,images,prop_info,device,out=out,fps=fps)
-                (out/'second_keyframe.json').write_text(json.dumps(key2_stats,indent=2))
-        if c.get('temporal_constraint',False):
-            # Make neighbouring edited frames change the way the source frames change (see temporal_constraint.py).
-            from temporal_constraint import constrain
-            raw=out/'edited_unconstrained_frames';raw.mkdir(exist_ok=True)
-            for i,image in enumerate(result):image.save(raw/f'{i:05d}.png')
-            export_video(result,out/'edited_unconstrained.mp4',fps)
-            result,tc_stats=constrain(result,images,str(device),strength=c.get('temporal_strength',4.),
-                colour_weight=c.get('temporal_colour_weight',1.),edge_weight=c.get('temporal_edge_weight',1.),
-                iterations=c.get('temporal_iterations',300))
-            (out/'temporal_constraint.json').write_text(json.dumps(tc_stats,indent=2))
-            print('Temporal constraint:',tc_stats,flush=True)
         if c['mask_composite']:
             # Explicit optional pixel compositing, independently selectable from diffusion masking.
             raw=out/'edited_uncomposited_frames';raw.mkdir(exist_ok=True)
@@ -375,6 +372,7 @@ def main(config):
             full=mask_grid(saved_mask,(len(images),c['size'],c['size'])).cpu()
             for i,value in enumerate(full):
                 Image.fromarray((value.numpy().clip(0,1)*255).round().astype('uint8')).save(masks_dir/f'{i:05d}.png')
+        if editor.inversion_trace:(out/'inversion_trace.json').write_text(json.dumps(dict(fixed_point_updates={str(k):v for k,v in editor.inversion_trace.items()},replay_deviation={str(k):v for k,v in editor.forward_deviation.items()})))
         frames=out/'edited_frames';frames.mkdir(exist_ok=True)
         for old in frames.glob('[0-9][0-9][0-9][0-9][0-9].png'):old.unlink()
         for i,image in enumerate(result):image.save(frames/f'{i:05d}.png')

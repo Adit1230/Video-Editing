@@ -168,7 +168,7 @@ class Improvements(unittest.TestCase):
 
     def test_profiles_aliases_validation(self):
         c=self.config(edit_profile='improved')
-        assert c['negative_prompt_inversion'] and c['zero_temporal_bias'] and c['sparse_least_channel']==320
+        assert c['negative_prompt_inversion'] and c['zero_temporal_bias'] and c['sparse_least_channel']==640
         validate_options(c)
         assert normalized_config(c)==c
         assert self.config(latent_blend=True)['mask_latent_blend']

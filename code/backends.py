@@ -35,6 +35,34 @@ class ModelStages:
         self.active=name
 
 
+def frame_context_indices(frames, mode):
+    """Unique chronological neighbors; self is always first except the audit baseline."""
+    if mode == 'legacy_reference':
+        return [[(frames-1)//2] for _ in range(frames)]
+    choices=mode.split('_')[1:]
+    result=[]
+    for i in range(frames):
+        indices=[i]
+        for name in choices:
+            j={'reference':(frames-1)//2,'previous':i-1,'next':i+1}[name]
+            if 0<=j<frames and j not in indices:indices.append(j)
+        result.append(indices)
+    return result
+
+
+def frame_context_kv(k,v,frames,mode):
+    """Gather within each CFG/video group, padding shorter unique contexts with masked keys."""
+    b,n,d=k.shape
+    rows=frame_context_indices(frames,mode)
+    width=max(map(len,rows))
+    index=torch.tensor([row+[row[0]]*(width-len(row)) for row in rows],device=k.device)
+    valid=torch.arange(width,device=k.device)[None,:]<torch.tensor(list(map(len,rows)),device=k.device)[:,None]
+    valid=valid.repeat_interleave(n,dim=1).repeat(b//frames,1)[:,None,None,:]
+    def gather(x):
+        return x.reshape(b//frames,frames,n,d)[:,index].reshape(b,width*n,d)
+    return gather(k),gather(v),valid
+
+
 class ImageAttentionProcessor:
     def __init__(self,owner,name):self.owner,self.name=owner,name
 
@@ -50,24 +78,11 @@ class ImageAttentionProcessor:
         q,k,v=attn.to_q(hidden_states),attn.to_k(context),attn.to_v(context)
         b,n,dim=q.shape
         f=self.owner.context.frames
-        flow=getattr(self.owner,'flow',None)
-        side=int(round(n**.5))
-        use_flow=(not cross and flow is not None and side*side==n and side in flow and flow[side][0].shape[0]==f
-                  and b%f==0)
-        if use_flow:k_frame=k
-        if not cross and dim>=self.owner.least_channel:
-            anchors=self.owner.recorder.c.get('anchor_frames',['middle'])
-            def middle(x):
-                x=x.reshape(b//f,f,-1,dim)
-                if list(anchors)==['middle']:
-                    return x[:,(f-1)//2:(f-1)//2+1].expand(-1,f,-1,-1).reshape(b,-1,dim)
-                # Multi-anchor cross-frame attention (Text2Video-Zero / Rerender-A-Video):
-                # each frame attends to the union of the chosen anchor frames' tokens.
-                idx=torch.arange(f,device=x.device)
-                pick={'middle':torch.full_like(idx,(f-1)//2),'first':torch.zeros_like(idx),
-                      'previous':(idx-1).clamp_min(0),'next':(idx+1).clamp_max(f-1),'self':idx}
-                return torch.cat([x[:,pick[a]] for a in anchors],2).reshape(b,-1,dim)
-            k,v=middle(k),middle(v)
+        key_mask=None
+        mode=self.owner.self_attention_context
+        if not cross:
+            if mode!='legacy_reference' or dim>=self.owner.least_channel:
+                k,v,key_mask=frame_context_kv(k,v,f,mode)
         def split(x):return x.reshape(b,-1,attn.heads,dim//attn.heads).transpose(1,2)
         q,k,v=split(q),split(k),split(v)
         if attn.norm_q is not None:q=attn.norm_q(q)
@@ -80,9 +95,9 @@ class ImageAttentionProcessor:
             # Unselected heads retain the model's own attention, including CFG.
             nh=attn.heads if r.c['attention_heads']==0 else min(attn.heads,r.c['attention_heads'])
             y=torch.empty_like(q)
-            if b>f:y[:-f]=bounded_sdpa(q[:-f],k[:-f],v[:-f],r.c['attention_query_chunk'])
+            if b>f:y[:-f]=bounded_sdpa(q[:-f],k[:-f],v[:-f],r.c['attention_query_chunk'],None if key_mask is None else key_mask[:-f])
             if nh<attn.heads:
-                y[-f:,nh:]=bounded_sdpa(q[-f:,nh:],k[-f:,nh:],v[-f:,nh:],r.c['attention_query_chunk'])
+                y[-f:,nh:]=bounded_sdpa(q[-f:,nh:],k[-f:,nh:],v[-f:,nh:],r.c['attention_query_chunk'],None if key_mask is None else key_mask[-f:])
             selected_q,selected_k=q[-f:,:nh],k[-f:,:nh]
             # SD2.x asks for attention upcasting in its checkpoint configuration.
             if attn.upcast_attention:selected_q,selected_k=selected_q.float(),selected_k.float()
@@ -90,24 +105,16 @@ class ImageAttentionProcessor:
             for start in range(0,n,r.c['attention_query_chunk']):
                 stop=min(n,start+r.c['attention_query_chunk'])
                 scores=selected_q[:,:,start:stop]@selected_k.transpose(-1,-2)
-                probs=(scores*attn.scale).softmax(-1).to(v.dtype)
+                scores=scores*attn.scale
+                if key_mask is not None:scores=scores.masked_fill(~key_mask[-f:],float('-inf'))
+                probs=scores.softmax(-1).to(v.dtype)
                 if heat is not None:heat[:,start:stop]=probs[...,r.tokens].float().sum(-1).mean(1)
                 if record:probs=r.image(f'{self.name}/q{start:05d}',probs,cross,f,start,n)
                 y[-f:,:nh,start:stop]=probs@v[-f:,:nh]
             if heat is not None:
                 side=int(n**.5)
                 r.put(self.name+'/heat',F.interpolate(heat.reshape(f,1,side,side),size=(32,32),mode='bilinear',align_corners=False))
-        else:y=bounded_sdpa(q,k,v,r.c['attention_query_chunk'])
-        if use_flow:
-            # FLATTEN-style flow-guided attention (Cong et al., ICLR 2024), applied after the frame attention:
-            # each patch re-aggregates the attention outputs along its own optical-flow trajectory.
-            from flow_traj import flow_attention
-            kf=split(k_frame)
-            if attn.norm_k is not None:kf=attn.norm_k(kf)
-            index,valid=flow[side]
-            strength=float(r.c.get('flow_strength',1.))
-            yf=flow_attention(q,kf,y,index.to(q.device),valid.to(q.device),f,attn.scale)
-            y=y+strength*(yf-y)
+        else:y=bounded_sdpa(q,k,v,r.c['attention_query_chunk'],key_mask)
         y=y.transpose(1,2).reshape(b,n,dim)
         y=attn.to_out[1](attn.to_out[0](y))
         if attn.residual_connection:y=y+residual
@@ -116,10 +123,11 @@ class ImageAttentionProcessor:
 
 class ModernVideoUNet(nn.Module):
     """The original temporal adaptation using current Diffusers attention APIs."""
-    def __init__(self,backbone,recorder,rank=160,least_channel=640,zero_temporal_bias=False):
+    def __init__(self,backbone,recorder,rank=160,least_channel=640,zero_temporal_bias=False,self_attention_context='self_reference_previous'):
         super().__init__()
         from diffusers.models.attention_processor import Attention
         self.backbone,self.recorder,self.least_channel=backbone,recorder,least_channel
+        self.self_attention_context=self_attention_context
         self.context=VideoContext()
         for name,module in list(backbone.named_modules()):
             parent_name,_,child=name.rpartition('.')
@@ -169,7 +177,8 @@ class ImageBackend:
         self.dtype=next(pipe.unet.parameters()).dtype
         if config.get('vae_fp32',False):pipe.vae.to(dtype=torch.float32)
         pipe.unet=ModernVideoUNet(pipe.unet,recorder,least_channel=config.get('sparse_least_channel',640),
-            zero_temporal_bias=config.get('zero_temporal_bias',False)).to(dtype=self.dtype)
+            zero_temporal_bias=config.get('zero_temporal_bias',False),
+            self_attention_context=config.get('self_attention_context','self_reference_previous')).to(dtype=self.dtype)
         self.calls=0
         self.scheduler.config  # materialize before hooks
         if config.get('model_cpu_offload',True) and self.device.type=='cuda':pipe.enable_model_cpu_offload(device=self.device)
@@ -229,7 +238,8 @@ class ImageBackend:
             else:raise ValueError(f'Cannot estimate image attention grid for {name}')
             queries=height*width
             cross=parts[-1]=='attn2'
-            keys=77 if cross else queries
+            contexts=max(map(len,frame_context_indices(frames,self.c['self_attention_context'])))
+            keys=77 if cross else queries*contexts
             heads=module.heads if self.c['attention_heads']==0 else min(module.heads,self.c['attention_heads'])
             size=frames*heads*queries*keys*clean.element_size()
             tensors=(queries+self.c['attention_query_chunk']-1)//self.c['attention_query_chunk']
@@ -401,6 +411,7 @@ def load_backend(c,recorder,source,revision):
         from diffusers import CogVideoXPipeline,CogVideoXDDIMScheduler
         pipe=CogVideoXPipeline.from_pretrained(source,revision=revision,torch_dtype=torch.float16)
         pipe.scheduler=CogVideoXDDIMScheduler.from_config(pipe.scheduler.config,clip_sample=False,timestep_spacing='leading')
+        if c.get('transformer_dtype','float16')=='float32':pipe.transformer.to(torch.float32)   # text encoder stays fp16; only the denoiser is promoted
         result=CogVideoBackend(pipe,recorder,c)
     else:
         from diffusers import StableDiffusionPipeline,DDIMScheduler

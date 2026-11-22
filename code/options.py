@@ -17,6 +17,10 @@ EDIT_PROFILES = {
         mask_latent_blend=True, blend_fraction=1., blend_dilate=1, blend_feather=1),
 }
 
+SELF_ATTENTION_CONTEXTS = ('self', 'self_reference', 'self_previous', 'self_next',
+    'self_reference_previous', 'self_reference_next', 'self_previous_next',
+    'self_reference_previous_next', 'legacy_reference')
+
 MASK_MODES = ('attention', 'sam2', 'grounded_sam2', 'hybrid', 'file')
 
 
@@ -33,9 +37,16 @@ def normalized_config(config):
     c.setdefault('inversion_method', 'fixed_point')
     c.setdefault('inversion_iterations', 2)
     c.setdefault('inversion_relaxation', 1.)
+    c.setdefault('inversion_anderson', 0)
+    c.setdefault('source_trajectory', 'replay')
+    c.setdefault('allow_empty_source_prompt', False)
     c.setdefault('runtime', 'auto')
+    # Every SD frame attends to itself, the reference (middle) frame and the previous frame. CogVideoX keeps its
+    # own spatio-temporal attention ('self_reference' is the only value it accepts).
+    c.setdefault('self_attention_context', 'self_reference' if c['backend']=='cogvideox_2b' else 'self_reference_previous')
     c.setdefault('model_cpu_offload', True)
     c.setdefault('vae_fp32', c['backend']=='cogvideox_2b')
+    c.setdefault('transformer_dtype','float16')
     c.setdefault('cache_attention', True)
     c.setdefault('attention_storage', 'disk')
     c.setdefault('stream_cache_ram_gib', 0.)
@@ -75,40 +86,23 @@ def normalized_config(config):
     c.setdefault('composite_feather', 4)
     c.setdefault('composite_dilate', 4)
     c.setdefault('mask_temporal_radius', 0)
-    c.setdefault('anchor_frames', ['middle'])
-    c.setdefault('flow_attention', False)
-    c.setdefault('flow_strength', 1.)
-    c.setdefault('flow_method', 'raft')
-    c.setdefault('motion_from_mask', False)
-    c.setdefault('motion_sigma', 12.)
-    c.setdefault('temporal_constraint', False)
+    c.setdefault('negative_extra', '')
+    # Final method (two passes): keyframe propagation (propagate.py) + masked second pass (second_pass.py).
     c.setdefault('propagate', False)
+    c.setdefault('propagate_chain', True)
     c.setdefault('propagate_strength', .45)
     c.setdefault('propagate_pin_fraction', .8)
+    c.setdefault('propagate_smooth_pin_fraction', .5)
     c.setdefault('propagate_cycle_threshold', 1.5)
     c.setdefault('propagate_erode', 2)
     c.setdefault('propagate_feather', 3)
     c.setdefault('propagate_mask_dilate', 12)
     c.setdefault('propagate_smooth_sigma', 24.)
     c.setdefault('propagate_smooth_support', .05)
-    c.setdefault('propagate_smooth_pin_fraction', .5)
-    c.setdefault('keyframe_control', False)
-    c.setdefault('propagate_chain', True)
     c.setdefault('second_pass', False)
-    c.setdefault('propagate_sample_once', False)
-    c.setdefault('negative_extra', '')
-    c.setdefault('second_pass_mode', 'plain')
-    c.setdefault('keyframe_decast', False)
-    c.setdefault('second_keyframe', False)
     c.setdefault('second_pass_strength', .5)
     c.setdefault('second_pass_margin', 16)
     c.setdefault('second_pass_guidance', 5.)
-    c.setdefault('keyframe_strength', .65)
-    c.setdefault('keyframe_control_scale', 1.)
-    c.setdefault('temporal_strength', 4.)
-    c.setdefault('temporal_colour_weight', 1.)
-    c.setdefault('temporal_edge_weight', 1.)
-    c.setdefault('temporal_iterations', 300)
     c.setdefault('edit_words', [])
     if c['backend'] not in MODELS:
         raise ValueError(f'backend must be one of {list(MODELS)}')
@@ -120,10 +114,20 @@ def normalized_config(config):
 
 
 def modern_runtime(c):
-    return c.get('runtime') == 'modern' or c.get('attention_storage','disk')=='stream' or c['backend'] != 'sd14' or c['mask_backend'] != 'attention' or c.get('mask_latent_blend') or not c.get('cache_attention', True) or c.get('zero_temporal_bias') or c.get('sparse_least_channel',640)!=640 or c.get('negative_prompt_inversion') or c.get('compute_metrics',False)
+    return c.get('self_attention_context','self_reference')!='legacy_reference' or c.get('runtime') == 'modern' or c.get('attention_storage','disk')=='stream' or c['backend'] != 'sd14' or c['mask_backend'] != 'attention' or c.get('mask_latent_blend') or not c.get('cache_attention', True) or c.get('zero_temporal_bias') or c.get('sparse_least_channel',640)!=640 or c.get('negative_prompt_inversion') or c.get('compute_metrics',False)
 
 
 def validate_options(c):
+    if c.get('transformer_dtype','float16') not in ('float16','float32'):raise ValueError('transformer_dtype must be float16 or float32')
+    if c.get('transformer_dtype','float16')=='float32' and c['backend']!='cogvideox_2b':raise ValueError('transformer_dtype=float32 is implemented for the CogVideoX backend only')
+    if c['second_pass'] and not c['propagate']:raise ValueError('second_pass needs propagate=True')
+    if c['propagate'] and c['backend']=='cogvideox_2b':raise ValueError('propagate (two-pass method) needs an SD image backend')
+    for k in ('propagate_strength','propagate_pin_fraction','propagate_smooth_pin_fraction','second_pass_strength'):
+        if isinstance(c[k],bool) or not isinstance(c[k],(int,float)) or not math.isfinite(c[k]) or not 0<=c[k]<=1:raise ValueError(k+' must be finite in [0,1]')
+    if c['self_attention_context'] not in SELF_ATTENTION_CONTEXTS:
+        raise ValueError(f'self_attention_context must be one of {SELF_ATTENTION_CONTEXTS}')
+    if c['backend']=='cogvideox_2b' and c['self_attention_context']!='self_reference':
+        raise ValueError('self_attention_context ablations apply to SD image backends only')
     for name in ('zero_temporal_bias','negative_prompt_inversion','mask_latent_blend'):
         if not isinstance(c[name],bool):raise ValueError(f'{name} must be True or False')
     if isinstance(c['sparse_least_channel'],bool) or c['sparse_least_channel'] not in (0,320,640,1280):
@@ -160,12 +164,17 @@ def validate_options(c):
     if c['inversion_method'] not in ('direct', 'fixed_point'):
         raise ValueError('inversion_method must be direct or fixed_point')
     validate_fixed_point(c['inversion_iterations'], c['inversion_relaxation'])
+    if c.get('source_trajectory','replay') not in ('replay','inversion','anchor'):raise ValueError('source_trajectory must be replay, inversion or anchor')
+    if c.get('source_trajectory','replay') in ('inversion','anchor') and c.get('attention_storage')!='stream':raise ValueError("source_trajectory='inversion' or 'anchor' needs attention_storage='stream' (disk mode already records attention during inversion)")
+    if type(c.get('inversion_anderson',0)) is not int or c.get('inversion_anderson',0)<0:raise ValueError('inversion_anderson must be a non-negative integer')
     if c['inversion_method'] == 'direct' and c['inversion_relaxation'] != 1:
         raise ValueError('Direct DDIM inversion requires inversion_relaxation=1')
-    if not c.get('source_prompt', '').strip() or not c.get('target_prompt', '').strip():
-        raise ValueError('Set source_prompt and target_prompt')
-    if isinstance(c.get('guidance',7.5),bool) or not isinstance(c.get('guidance',7.5),(int,float)) or not math.isfinite(c.get('guidance',7.5)) or c.get('guidance', 7.5) <= 1:
-        raise ValueError('Editing guidance must be >1')
+    if not c.get('target_prompt', '').strip():
+        raise ValueError('Set target_prompt')
+    if not c.get('source_prompt', '').strip() and not c.get('allow_empty_source_prompt', False):
+        raise ValueError('Set source_prompt (or allow_empty_source_prompt=True to invert with an empty prompt)')
+    if isinstance(c.get('guidance',7.5),bool) or not isinstance(c.get('guidance',7.5),(int,float)) or not math.isfinite(c.get('guidance',7.5)) or c.get('guidance', 7.5) < 1:
+        raise ValueError('Editing guidance must be >=1 (1 disables classifier-free guidance, matching the source path)')
     for key in ('self_replace', 'cross_replace'):
         if not 0 <= c.get(key, .5) <= 1:
             raise ValueError(f'{key} must be in [0,1]')

@@ -51,5 +51,36 @@ class FixedPointTests(unittest.TestCase):
                 fixed_point_solve(1., lambda x, final: x, lambda n, a: a, 2, relaxation)
 
 
+class AndersonTests(unittest.TestCase):
+    def setUp(self):
+        try:import torch
+        except ImportError:self.skipTest('PyTorch not installed')
+
+    def test_zero_memory_is_the_plain_iteration_and_rejects_bad_values(self):
+        import torch
+        g=lambda x,final:.3*x+1.;step=lambda noise,anchor:anchor+noise
+        a=fixed_point_solve(torch.tensor([1.,2.]),g,step,5);b=fixed_point_solve(torch.tensor([1.,2.]),g,step,5,anderson=0)
+        torch.testing.assert_close(a,b)
+        with self.assertRaises(ValueError):fixed_point_solve(torch.tensor([1.]),g,step,2,anderson=-1)
+
+    def test_acceleration_converges_where_the_plain_iteration_oscillates(self):
+        import torch
+        # map x -> 2 - x has derivative -1: plain iteration cycles between two values forever; the fixed point is 1.
+        predict=lambda x,final:2.-x;step=lambda noise,anchor:noise   # proposal = 2 - x
+        start=torch.tensor([3.,-1.,.5])
+        plain=fixed_point_solve(start,predict,step,40)
+        self.assertGreater(float((plain-1).abs().max()),1.)
+        fast=fixed_point_solve(start,predict,step,6,anderson=3)
+        torch.testing.assert_close(fast,torch.ones(3),atol=1e-5,rtol=0)
+
+    def test_acceleration_reaches_a_tighter_fixed_point_than_damped_iteration_in_equal_calls(self):
+        import torch
+        torch.manual_seed(0);m=torch.randn(8,8)*.12;q=torch.randn(8)       # affine map with a non-trivial Jacobian and spectral radius < 1
+        predict=lambda x,final:m@x+q;step=lambda noise,anchor:noise            # proposal = m x + q
+        exact=torch.linalg.solve(torch.eye(8)-m,q);start=torch.zeros(8)
+        damped=fixed_point_solve(start,predict,step,10,relaxation=.5);fast=fixed_point_solve(start,predict,step,10,relaxation=.5,anderson=4)
+        self.assertLess(float((fast-exact).norm()),float((damped-exact).norm())*1e-3)
+
+
 if __name__ == '__main__':
     unittest.main()

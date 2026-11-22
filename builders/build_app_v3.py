@@ -59,7 +59,7 @@ code(r"""
 from pathlib import Path
 import hashlib, json, secrets, shutil, subprocess, sys, urllib.request, zipfile
 
-candidates = [p.parent for p in Path('/kaggle/input').rglob('app.py') if (p.parent / 'launch.py').is_file()]
+candidates = [p.parent for p in Path('/kaggle/input').rglob('app.py') if (p.parent / 'launch.py').is_file() and 'experiments' not in p.parts]
 if len(candidates) != 1:
     raise RuntimeError(f'Attach the fatezero-video-editing-code-v3 dataset (found {len(candidates)} code folders)')
 PROJECT = Path('/tmp/video_editing_code')

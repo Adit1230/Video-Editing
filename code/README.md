@@ -223,9 +223,10 @@ change are diagnostics, not semantic success or temporal quality guarantees.
 - Segmentation/tracking/cache/previews: masks.py.
 - Shared modern inversion/edit loop: run_extended.py.
 - Temporal consistency (final method, v4): propagate.py (pass 1), second_pass.py (pass 2), score_v4.py (scoring).
-- Experimental, off by default: flow_traj.py (FLATTEN-style flow attention, motion paths), keyframe_control.py
-  (depth-ControlNet keyframe), temporal_constraint.py (change-matching optimisation).
-- Regression tests: test_options.py, test_inversion.py, selftest_extended.py.
+- Regression tests: test_options.py, test_inversion.py, test_improvements.py, test_temporal_context.py,
+  test_frame_selection.py, test_cache_manager.py, selftest_extended.py.
+- Experiment-only code (ablations, dropped add-ons, the code snapshots they ran on) is in ../experiments/; nothing
+  here imports it.
 
 See VALIDATION.md for test evidence and limits. LEGACY_NOTES.md retains prior
 baseline documentation. Reference algorithm: https://github.com/ChenyangQiQi/FateZero.
@@ -279,6 +280,7 @@ applies the chosen profile before your overrides. See configs/improved_*.json.
 |---|---:|---:|
 | self_replace / cross_replace | .5 / .3 | .7 / .5 |
 | sparse_least_channel | 640 | 320 |
+| self_attention_context | self_reference_previous | self_reference_previous |
 | zero_temporal_bias | false | true |
 | negative_prompt_inversion | false | true |
 | mask_latent_blend | false | true |
@@ -438,6 +440,26 @@ Score a finished run against its own plain edit with
 `python score_v4.py <run dir> [...] --output scores.json` (foreground warp error with a cycle check, flicker
 reduction, source-colour share, band-pass detail, CLIP text/directional, background PSNR).
 
-Options that were tried and are kept off by default because they made results worse or did not help:
-`propagate_sample_once`, `keyframe_control`, `keyframe_decast`, `second_pass_mode: "attention"`, `second_keyframe`,
-`flow_attention`, `temporal_constraint`.
+Add-ons that were tried during this work and dropped because they made results worse or did not help
+(FLATTEN-style flow attention, a depth-ControlNet keyframe, a temporal-change constraint, an attention-replay second
+pass, a second keyframe, decasting) are no longer options here. Their code and the snapshot they ran on are in
+`../experiments/two_pass/` and `../experiments/code_snapshots/two_pass_v4/`.
+
+## Self-attention frame context
+
+On the SD backbones every frame's spatial self-attention sees its own keys/values plus those of a few other
+frames. `self_attention_context` chooses which ones (the reference is the middle frame):
+
+`self`, `self_reference`, `self_previous`, `self_next`, **`self_reference_previous`** (default),
+`self_reference_next`, `self_previous_next`, `self_reference_previous_next`, and `legacy_reference` (the original
+FateZero sparse-causal reference-only attention; the only mode that uses `sparse_least_channel`).
+
+The same context is used for inversion, source replay, the edit, and both passes of the temporal-consistency method.
+It is part of the inversion-cache key, so changing it never reuses a stale inversion. CogVideoX keeps its own joint
+attention and accepts only `self_reference`. In the app the setting is *Frame context (SD models)*. The comparison
+that chose the default is `../experiments/notes/TEMPORAL_ABLATION.md`.
+
+Other options added with it, all off by default: `inversion_anderson` (Anderson-accelerated fixed-point
+inversion), `inversion_trace`, `source_trajectory` (`replay`/`inversion`/`anchor`), `transformer_dtype`
+(e.g. float32 for CogVideoX) and `allow_empty_source_prompt`. They are documented in the experiment notes that use
+them (`COGVIDEOX_RECON.md`, `COGVIDEOX_EDIT.md`).

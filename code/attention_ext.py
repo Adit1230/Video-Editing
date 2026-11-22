@@ -308,20 +308,20 @@ class SourceAttention:
         return probs
 
 
-def bounded_sdpa(q,k,v,query_chunk=128):
+def bounded_sdpa(q,k,v,query_chunk=128,attention_mask=None):
     # Fused SDPA already bounds score memory internally. Chunk only when CUDA
     # cannot supply a fused backend, rather than launching dozens of tiny calls.
-    if not q.is_cuda:return F.scaled_dot_product_attention(q,k,v,dropout_p=0.)
+    if not q.is_cuda:return F.scaled_dot_product_attention(q,k,v,attn_mask=attention_mask,dropout_p=0.)
     from torch.nn.attention import sdpa_kernel,SDPBackend
     try:
         with warnings.catch_warnings(),sdpa_kernel([SDPBackend.FLASH_ATTENTION,SDPBackend.EFFICIENT_ATTENTION]):
             warnings.simplefilter('ignore',UserWarning)
-            return F.scaled_dot_product_attention(q,k,v,dropout_p=0.)
+            return F.scaled_dot_product_attention(q,k,v,attn_mask=attention_mask,dropout_p=0.)
     except RuntimeError as error:
         if not any(text in str(error).lower() for text in ('no available kernel','no viable backend')):raise
     result=torch.empty_like(q)
     for start in range(0,q.shape[-2],query_chunk):
-        result[:,:,start:start+query_chunk]=F.scaled_dot_product_attention(q[:,:,start:start+query_chunk],k,v,dropout_p=0.)
+        result[:,:,start:start+query_chunk]=F.scaled_dot_product_attention(q[:,:,start:start+query_chunk],k,v,attn_mask=attention_mask,dropout_p=0.)
     return result
 
 

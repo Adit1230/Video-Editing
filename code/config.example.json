@@ -76,5 +76,6 @@
   "cache_keep_runs": 2,
   "cache_reserve_gib": 2.0,
   "attention_storage": "disk",
-  "stream_cache_ram_gib": 0.0
+  "stream_cache_ram_gib": 0.0,
+  "self_attention_context": "self_reference_previous"
 }

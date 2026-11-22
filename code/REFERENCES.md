@@ -70,3 +70,32 @@ Note: the v3 interface no longer generates edited descriptions from instructions
 - Foreground warp error metric (score_v4.py): Lai et al., ECCV 2018.
 - Our own: reliability-ranked, non-averaging pixel selection with status carried along the frame chain, and the
   second pass restricted to the propagation's own unreliable-pixel mask.
+
+## Self-attention frame context (`self_attention_context`)
+
+- Each frame attends to its own keys/values plus a chosen set of other frames: the middle reference frame and/or the
+  previous/next neighbours. The default is self + reference + previous.
+  - Cross-frame (first/anchor-frame) attention: Text2Video-Zero (Khachatryan et al., ICCV 2023, arXiv:2303.13439).
+  - Sparse-causal (first + previous frame) attention: Tune-A-Video (Wu et al., ICCV 2023, arXiv:2212.11565).
+  - Middle-frame reference: FateZero (arXiv:2303.09535). Its reference-only form is kept as `legacy_reference`.
+  - Keeping the frame's own keys/values alongside the shared ones: Pix2Video (Ceylan et al., ICCV 2023,
+    arXiv:2303.12688).
+- Our own: the masked key concatenation that implements every combination, using one context for inversion, replay,
+  the edit and both passes of the two-pass method, and the ablation that chose the default
+  (`../experiments/notes/TEMPORAL_ABLATION.md`).
+- `inversion_anderson`: Anderson acceleration (Anderson, J. ACM 1965; Walker and Ni, SIAM J. Numer. Anal. 2011)
+  applied to the fixed-point inversion above.
+
+## Prompt generation (`../caption_gen/`, standalone)
+
+- The VLM version uses SmolVLM / SmolVLM2 (Marafioti et al., 2025, arXiv:2504.05299) through Hugging Face
+  Transformers. The regex instruction parser is our own.
+
+## Experiments (`../experiments/`)
+
+The ablations there use the same sources plus:
+- TokenFlow-style propagation: TokenFlow (Geyer et al., ICLR 2024, arXiv:2307.10373).
+- FLATTEN flow-guided attention: FLATTEN (Cong et al., ICLR 2024, arXiv:2310.05922).
+- Depth-ControlNet keyframe: ControlNet (Zhang et al., ICCV 2023, arXiv:2302.05543) and Depth Anything V2
+  (Yang et al., NeurIPS 2024, arXiv:2406.09414).
+- Farneback flow residual: Farneback, SCIA 2003.

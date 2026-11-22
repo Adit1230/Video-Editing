@@ -17,7 +17,7 @@ Outside the object mask (when a segmentation mask exists) the normal FateZero re
 import numpy as np
 import torch
 import torch.nn.functional as F
-from PIL import Image, ImageFilter
+from PIL import Image
 
 
 def _tensor(images, size, device):
@@ -73,25 +73,6 @@ def _blur(x, sigma):
     return F.conv2d(F.pad(y, (0, 0, r, r), mode='replicate'), k.view(1, 1, -1, 1))[:, 0]
 
 
-def decast(img, region, c):
-    """img [3,H,W] in 0..1, region [H,W]. In YCbCr, bright pixels whose chroma leans blue (Cb > Cr) are moved towards
-    a slightly warm neutral; dark stripes and saturated orange are left alone (weights fade them out)."""
-    r, g, b = img[0], img[1], img[2]
-    y = .299 * r + .587 * g + .114 * b
-    cb = (b - y) * .564
-    cr = (r - y) * .713
-    lo, hi = float(c.get('decast_min_luma', .45)), float(c.get('decast_full_luma', .7))
-    bright = ((y - lo) / max(1e-6, hi - lo)).clamp(0, 1)
-    bluish = ((cb - cr - float(c.get('decast_threshold', .01))) / .05).clamp(0, 1)
-    w = bright * bluish * region * float(c.get('decast_strength', 1.))
-    cb2 = cb + w * (float(c.get('decast_target_cb', -.01)) - cb)
-    cr2 = cr + w * (float(c.get('decast_target_cr', .015)) - cr)
-    r2 = y + cr2 / .713
-    b2 = y + cb2 / .564
-    g2 = (y - .299 * r2 - .114 * b2) / .587
-    return torch.stack([r2, g2, b2]).clamp(0, 1)
-
-
 def _erode(m, r):
     return -F.max_pool2d(-m[None, None], 2 * r + 1, 1, r)[0, 0] if r else m
 
@@ -114,20 +95,6 @@ def propagate(backend, editor, c, edited, source, mask, device, out=None, fps=8)
                           align_corners=False)[:, 0]
         r = int(c.get('propagate_mask_dilate', 12))
         region = F.max_pool2d(m[:, None], 2 * r + 1, 1, r)[:, 0].clamp(0, 1)
-    if c.get('keyframe_control', False):
-        # Redraw the keyframe in the source's pose (depth ControlNet) before it is propagated; see keyframe_control.py.
-        from keyframe_control import redraw_keyframe
-        new_key = redraw_keyframe(c, edited[key], source[key], region[key] if mask is not None else None, device, out)
-        E[key] = _tensor([new_key], size, device)[0]
-    if c.get('keyframe_decast', False):
-        # Remove a colour cast (default: blue) from bright fur in the keyframe's object region. Every other frame is
-        # copied from the keyframe, so correcting it once corrects the whole video.
-        before = E[key].clone()
-        E[key] = decast(E[key], region[key], c)
-        if out is not None:
-            to_img = lambda x: Image.fromarray((x.permute(1, 2, 0).cpu().numpy() * 255).round().clip(0, 255).astype('uint8'))
-            panel = Image.new('RGB', (size * 2, size)); panel.paste(to_img(before), (0, 0)); panel.paste(to_img(E[key]), (size, 0))
-            panel.save(out / 'keyframe_decast.png')  # before | after
     flow = _Flow(device)
     threshold = float(c.get('propagate_cycle_threshold', 1.5))
     erode = int(c.get('propagate_erode', 2))
@@ -137,10 +104,6 @@ def propagate(backend, editor, c, edited, source, mask, device, out=None, fps=8)
     order = [t for d in range(1, n) for t in (key - d, key + d) if 0 <= t < n]
     sigma = float(c.get('propagate_smooth_sigma', 24.))
     chain = c.get('propagate_chain', True)
-    gy, gx = torch.meshgrid(torch.arange(size, device=device, dtype=torch.float32),
-                            torch.arange(size, device=device, dtype=torch.float32), indexing='ij')
-    ident = torch.stack([gx, gy])  # pixel coordinates (x, y)
-    coord, cval = {key: ident.clone()}, {key: torch.ones(size, size, device=device)}  # position in the keyframe
     for t in order:
         nb = t + 1 if t < key else t - 1  # neighbour that is already finished
         f_k, v_k = flow.pull(S, t, key, threshold)
@@ -169,23 +132,6 @@ def propagate(backend, editor, c, edited, source, mask, device, out=None, fps=8)
         a = (1 - v_k - v_n).clamp(0, 1) * smooth_ok
         valid = (v_k + v_n + a).clamp(0, 1)
         content = v_k * from_key + v_n * from_nb + a * from_smooth + (1 - valid) * E[t]
-        if c.get('propagate_sample_once', True):
-            # Chain the MOTION, not the image: track for every pixel where it comes from in the keyframe and sample
-            # the keyframe once, so frames far from the keyframe are as sharp as the keyframe (copying pixels
-            # frame to frame resamples - and blurs - them at every step).
-            ck = ident + f_k
-            if chain:
-                cn = _warp(coord[nb][None], f_n[None])[0]; cvn = _warp(cval[nb][None, None], f_n[None])[0, 0]
-                cb, cvb = coord[nb], cval[nb]
-            else:
-                cn, cvn, cb, cvb = ck, torch.zeros_like(v_k), ident, torch.ones_like(v_k)
-            cs = _warp(cb[None], f_smooth[None])[0]; cvs = _warp(cvb[None, None], f_smooth[None])[0, 0]
-            wk, wn, ws = v_k, v_n * (cvn > .99).float(), a * (cvs > .99).float()
-            cv = (wk + wn + ws).clamp(0, 1)
-            C = (wk * ck + wn * cn + ws * cs) / cv.clamp_min(1e-6)
-            from_coord = _warp(E[key][None], (C - ident)[None])[0]
-            content = cv * from_coord + (1 - cv) * content
-            coord[t], cval[t] = torch.where(cv[None] > 0, C, ident), cv
         # Inside the object region copy; outside keep the FateZero result (pinned).
         carried[t] = region[t] * content + (1 - region[t]) * E[t]
         exact = v_k + v_n * status[0]
@@ -252,45 +198,3 @@ def propagate(backend, editor, c, edited, source, mask, device, out=None, fps=8)
     final[key] = E[key]
     return to_pil(final), stats, dict(known=known, approx=approx, region=region, key=key)
 
-
-@torch.inference_mode()
-def second_keyframe(c, frames, source, info, device, out=None, fps=8):
-    """Two-keyframe propagation (frames after the first keyframe).
-
-    frames: the finished pass-1 + pass-2 video. Keyframe 2 (default: second-to-last frame) is taken from it as is, so
-    its head was redrawn exactly ONCE by pass 2. Every frame after keyframe 1 then chooses, per pixel and without
-    averaging, between what it already has (copied from keyframe 1) and a copy of keyframe 2 along the source motion:
-    - nearer keyframe 2 in time: keyframe 2 wherever its flow is reliable, otherwise keep;
-    - nearer keyframe 1: keep exact keyframe-1 pixels, and use keyframe 2 only where keyframe 1 could not supply the
-      pixel exactly (moved/filled pixels, e.g. the head) and keyframe 2's flow is reliable.
-    """
-    size, n = c['size'], len(frames)
-    k1 = info['key']
-    k2 = int(c.get('second_keyframe_index', n - 2))
-    if not (k1 < k2 < n):
-        return frames, dict(second_keyframe='skipped')
-    P, S = _tensor(frames, size, device), _tensor(source, size, device)
-    region, known = info['region'], info['known']
-    flow = _Flow(device)
-    threshold = float(c.get('propagate_cycle_threshold', 1.5))
-    erode = int(c.get('propagate_erode', 2))
-    out_frames, used = P.clone(), {}
-    for t in range(k1 + 1, n):
-        if t == k2:
-            continue
-        f2, v2 = flow.pull(S, t, k2, threshold)
-        v2 = _erode(v2, erode) * region[t]
-        from2 = _warp(P[k2][None], f2[None])[0]
-        if abs(t - k2) < abs(t - k1):
-            w = v2
-        else:
-            w = v2 * (1 - (known[t] > .5).float())
-        k = int(c.get('propagate_feather', 3))
-        if k:
-            w = F.avg_pool2d(w[None, None], 2 * k + 1, 1, k, count_include_pad=False)[0, 0]
-        out_frames[t] = w[None] * from2 + (1 - w[None]) * P[t]
-        used[t] = float((w * region[t]).sum() / region[t].sum().clamp_min(1))
-    stats = dict(second_keyframe=k2, share_from_keyframe2=used)
-    print('Second keyframe:', stats, flush=True)
-    to_pil = lambda x: [Image.fromarray((f.permute(1, 2, 0).cpu().numpy() * 255).round().clip(0, 255).astype('uint8')) for f in x]
-    return to_pil(out_frames), stats

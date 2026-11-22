@@ -79,6 +79,7 @@
   "attention_storage": "stream",
   "stream_cache_ram_gib": 0.0,
   "sparse_least_channel": 320,
+  "self_attention_context": "self_reference",
   "zero_temporal_bias": true,
   "negative_prompt_inversion": true,
   "blend_fraction": 1.0,

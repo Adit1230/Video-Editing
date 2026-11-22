@@ -27,19 +27,30 @@ ROOT = Path(__file__).resolve().parent
 
 APPEARANCE, TEXTURE, OBJECT, STYLE = ('Colour (local)', 'Texture / material (local)', 'Object replacement (local)',
                                       'Style transfer (whole frame)')
-ALL_LAYERS, DEEP_ONLY = 'All resolutions (steadiest object)', 'Deep layers only (less background warping)'
-SHARING = {ALL_LAYERS: 320, DEEP_ONLY: 640}
+# Self-attention frame context for the SD backbones: every frame attends to itself plus the listed frames
+# (reference = the middle frame). The default is used by inversion, source replay, the edit and both passes of the
+# final two-pass method; the alternatives were compared in experiments/notes/TEMPORAL_ABLATION.md.
+DEFAULT_CONTEXT = 'Self + reference + previous'
+SHARING = {
+    'Self only': 'self', 'Self + reference': 'self_reference',
+    'Self + previous': 'self_previous', 'Self + next': 'self_next',
+    DEFAULT_CONTEXT: 'self_reference_previous',
+    'Self + reference + next': 'self_reference_next',
+    'Self + previous + next': 'self_previous_next',
+    'Self + reference + previous + next': 'self_reference_previous_next',
+    'Reference only (original FateZero)': 'legacy_reference',
+}
 # Defaults per edit type. Colour/object come from the flower ablation and app tests, style from the style
-# sweeps, texture and the sharing defaults from the Video Editing-clip demo sweep (kaggle_demo_sweep/).
+# sweeps and texture from the Video Editing-clip demo sweep. Frame contexts are compared separately.
 EDIT_TYPES = {
     APPEARANCE: dict(self_replace=.7, cross_replace=.5, latent_blend=True, blend_dilate=1, guidance=7.5,
-                     negative_inversion=True, sharing=ALL_LAYERS),
+                     negative_inversion=True, sharing=DEFAULT_CONTEXT),
     TEXTURE: dict(self_replace=.6, cross_replace=.6, latent_blend=True, blend_dilate=1, guidance=10.,
-                  negative_inversion=True, sharing=ALL_LAYERS),
+                  negative_inversion=True, sharing=DEFAULT_CONTEXT),
     OBJECT: dict(self_replace=.4, cross_replace=.3, latent_blend=True, blend_dilate=2, guidance=7.5,
-                 negative_inversion=True, sharing=ALL_LAYERS),
+                 negative_inversion=True, sharing=DEFAULT_CONTEXT),
     STYLE: dict(self_replace=.4, cross_replace=.2, latent_blend=False, blend_dilate=1, guidance=12.,
-                negative_inversion=True, sharing=ALL_LAYERS),
+                negative_inversion=True, sharing=DEFAULT_CONTEXT),
 }
 BACKBONES = {'Stable Diffusion 1.4': 'sd14', 'Stable Diffusion 2.1': 'sd21',
              'CogVideoX-2B (native video, experimental)': 'cogvideox_2b'}
@@ -103,9 +114,8 @@ def v4_settings(enabled):
     """Config keys for the final method: keyframe propagation (pass 1) + masked second pass (pass 2)."""
     if not enabled:
         return dict(propagate=False, second_pass=False)
-    return dict(propagate=True, propagate_chain=True, propagate_sample_once=False, second_pass=True,
-                second_pass_mode='plain', second_pass_strength=.5, second_pass_margin=16, second_pass_guidance=5.,
-                keyframe_control=False, keyframe_decast=False, second_keyframe=False)
+    return dict(propagate=True, propagate_chain=True, second_pass=True,
+                second_pass_strength=.5, second_pass_margin=16, second_pass_guidance=5.)
 
 
 def metrics_table(job, metrics, report):
@@ -173,7 +183,7 @@ class Editor:
             edit_profile='improved', compute_metrics=False,
             stream_profile=False)  # the shipped configs profile with GPU syncs; ordinary runs should not
         if family == 'image':
-            config.update(sparse_least_channel=SHARING[sharing], zero_temporal_bias=True)
+            config.update(self_attention_context=SHARING[sharing], zero_temporal_bias=True)
         # Keyframe propagation needs an object region and an image backbone; style edits change the whole frame.
         config.update(v4_settings(bool(temporal and family == 'image' and region_words)))
         return config
@@ -288,7 +298,8 @@ GUIDE = """
 
 Another edit of the same clip with the same original description reuses the inversion and is faster.
 If Grounded-SAM 2 finds nothing for the region words, switch *Edit region from* to *Attention*.
-If moving backgrounds warp, set *Cross-frame sharing* to *Deep layers only*.
+Every SD frame attends to itself; *Frame context* adds the reference (middle) and/or neighbouring frames. The
+default, self + reference + previous, gave the steadiest edits in our comparison.
 
 **Temporal consistency (on by default for local edits with SD 1.4/2.1).** The middle edited frame is copied to the
 other frames along the original video's optical flow (RAFT, forward-backward checked), and only the regions that
@@ -355,7 +366,7 @@ def build_ui(editor, examples=(), showcase=()):
                             with gr.Row():
                                 latent_blend = gr.Checkbox(value=True, label='Keep background (latent blending)')
                                 negative_inversion = gr.Checkbox(value=True, label='Negative-prompt inversion')
-                            sharing = gr.Radio(list(SHARING), value=ALL_LAYERS, label='Cross-frame sharing (SD models)')
+                            sharing = gr.Dropdown(list(SHARING), value=DEFAULT_CONTEXT, label='Frame context (SD models)')
                             with gr.Row():
                                 reconstruct = gr.Checkbox(value=False, label='Also reconstruct (inversion PSNR)')
                                 compute_metrics = gr.Checkbox(value=True, label='Compute metrics')

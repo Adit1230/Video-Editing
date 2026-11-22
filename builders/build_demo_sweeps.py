@@ -133,7 +133,7 @@ STYLE = [
 SETUP = r'''
 import os, sys, json, hashlib, shutil, subprocess, time, zipfile, urllib.request
 from pathlib import Path
-candidates = [p.parent for p in Path('/kaggle/input').rglob('launch.py') if (p.parent / 'run_extended.py').is_file()]
+candidates = [p.parent for p in Path('/kaggle/input').rglob('launch.py') if (p.parent / 'run_extended.py').is_file() and 'experiments' not in p.parts]
 assert len(candidates) == 1, f'Attach fatezero-video-editing-code-v2 (found {len(candidates)})'
 PROJECT = Path('/tmp/fz_code'); shutil.copytree(candidates[0], PROJECT, dirs_exist_ok=True)
 WORK = Path('/kaggle/working'); RUNS = WORK / 'runs'; RUNS.mkdir(exist_ok=True, parents=True)

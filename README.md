@@ -10,6 +10,11 @@ frame along the source video's optical flow, and only the regions that cannot be
 second diffusion pass. This cuts foreground flicker by 44-66 % on objects that keep their shape (bear to tiger
 -65.9 %, flower -54.5 %, swan -44.2 %) without losing detail or text alignment. It is on by default in the app.
 
+**Frame context.** In every SD self-attention layer each frame attends to itself, the middle reference frame and
+the previous frame (`self_attention_context='self_reference_previous'`). The same context is used for inversion,
+source replay, the edit and both passes. It was chosen by the ablation in `experiments/notes/TEMPORAL_ABLATION.md`,
+and the app can switch it (*Frame context*).
+
 ## What is in this folder
 
 | Folder | Contents |
@@ -18,6 +23,8 @@ second diffusion pass. This cuts foreground flicker by 44-66 % on objects that k
 | `notebooks/` | The Kaggle notebooks that were run: the interface (`video-editing-app-v3`), the two demo sweeps, the flower run, and the v4 temporal-consistency runs (`video-editing-v4-*`). |
 | `builders/` | The scripts that generate those notebooks, plus the example specification (`examples_app_v3.json`). |
 | `results/` | Every output and metric from the runs: videos, frames, per-run metrics and reports, sweep grids, and `all_metrics.csv`. `results/v4_temporal/` holds the final-method videos and scores. |
+| `experiments/` | The ablation studies behind the final method (frame context, motion consistency, Gaussian blending, clean prediction, dense sampling, attention-map blending, TokenFlow-style propagation, SD2.1, CogVideoX, and the two-pass study). It holds their scripts, notebooks, notes, results and the code snapshots they ran on. Not imported by `code/`. See `experiments/README.md`. |
+| `caption_gen/` | A standalone helper that turns an editing instruction (and optionally the video, via a small VLM) into source/target prompts and mask words. `caption_gen/comparison/` compares the generated prompts with hand-written ones (`caption_gen/PROMPT_GENERATION.md`). |
 
 ## Reproduce
 
@@ -28,8 +35,9 @@ second diffusion pass. This cuts foreground flicker by 44-66 % on objects that k
 3. To regenerate a notebook, run its builder in `builders/`. The builders use the bundled
    `builders/examples_app_v3.json` and `builders/build_demo_sweeps.py` paths.
 
-Local tests that need no GPU: `python code/test_options.py`, `python code/test_frame_selection.py` and
-`python code/test_inversion.py`. The GPU tests are in `code/selftest_extended.py` and `code/test_stream_performance.py`.
+Local tests that need no GPU (run from `code/`): `test_options.py`, `test_inversion.py`, `test_improvements.py`,
+`test_temporal_context.py`, `test_frame_selection.py` and `test_cache_manager.py` (Linux; it uses `fcntl`).
+The experiment-module tests are in `experiments/modules/`, and `caption_gen/test_parser.py` tests the prompt parser. The GPU tests are in `code/selftest_extended.py` and `code/test_stream_performance.py`.
 
 ## Results
 
@@ -85,7 +93,7 @@ Scores (`code/score_v4.py`; baseline = the plain edit from the same run; flicker
 It does not help when the object turns to show a view the keyframe never had (fox head turn) or with fast
 articulated motion (the kitten's legs). Approaches tried and dropped on the way (FLATTEN-style flow attention, a
 mask motion field, a depth-ControlNet keyframe, an attention-replay second pass, a second keyframe) are documented
-in `code/README.md`. In the app, untick *Temporal consistency* to get the plain edit.
+in `experiments/two_pass/`. In the app, untick *Temporal consistency* to get the plain edit.
 
 ## Notes and limits
 
