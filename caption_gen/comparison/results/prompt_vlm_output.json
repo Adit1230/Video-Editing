@@ -1,0 +1,28 @@
+{
+  "version": "vlm",
+  "instruction": "Change the brown bear on the rock against a wall to a tiger",
+  "source_prompt": "the whole video is from one video, in time order. The main subject is a brown bear with a red collar, walking along a sandy beach near calm blue water on a sunny day",
+  "target_prompt": "the brown bear walks along the sandy beach near calm blue water on a sunny day",
+  "mask_words": {
+    "source": [
+      "whole",
+      "one",
+      "time",
+      "order",
+      "main",
+      "subject",
+      "red",
+      "collar",
+      "walking"
+    ],
+    "target": [
+      "walks"
+    ]
+  },
+  "global_edit": false,
+  "mask_method": "diff",
+  "target_changed": true,
+  "caption_mode": "joint",
+  "frame_captions": [],
+  "model": "HuggingFaceTB/SmolVLM2-500M-Video-Instruct"
+}

@@ -1,0 +1,23 @@
+{
+  "bear": {
+    "warp_error": 0.0,
+    "foreground_change": 0.0,
+    "clip_text_target": 0.0,
+    "clip_directional": 0.0,
+    "background_psnr_db": 0.0
+  },
+  "fox": {
+    "warp_error": 0.0,
+    "foreground_change": 0.0,
+    "clip_text_target": 0.0,
+    "clip_directional": 0.0,
+    "background_psnr_db": 0.0
+  },
+  "flower": {
+    "warp_error": 0.0,
+    "foreground_change": 0.0,
+    "clip_text_target": 0.0,
+    "clip_directional": 0.0,
+    "background_psnr_db": 0.0
+  }
+}

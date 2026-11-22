@@ -1,0 +1,29 @@
+{
+  "version": "vlm",
+  "instruction": "Change the brown bear on the rock against a wall to a tiger",
+  "source_prompt": "a brown dog with a red collar runs along a sandy beach near calm blue water on a sunny day",
+  "target_prompt": "a tiger runs along a sandy beach near calm blue water on a sunny day",
+  "mask_words": {
+    "source": [
+      "brown",
+      "dog",
+      "red",
+      "collar"
+    ],
+    "target": [
+      "tiger"
+    ]
+  },
+  "global_edit": false,
+  "mask_method": "diff",
+  "target_changed": true,
+  "caption_mode": "per_frame_medoid",
+  "frame_captions": [
+    "a brown dog with a red collar runs along a sandy beach near calm blue water on a sunny day",
+    "a brown bear",
+    "a brown dog with a red collar runs along a sandy beach near calm blue water on a sunny day",
+    "a brown dog with a red collar runs along a sandy beach near calm blue water on a sunny day",
+    "a brown bear with a red collar runs along a sandy beach near calm blue water on a sunny day"
+  ],
+  "model": "HuggingFaceTB/SmolVLM-500M-Instruct"
+}

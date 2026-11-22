@@ -1,0 +1,107 @@
+{
+  "shared_foreground_fraction": 0.26125049591064453,
+  "runs": {
+    "baseline__08": {
+      "clip_text_target": 23.696327209472656,
+      "clip_directional": 0.4278256297111511,
+      "clip_frame_consistency": 97.32967615127563,
+      "warp_error": 18.08831334025276,
+      "background_psnr_db": 23.748260471298394,
+      "foreground_change": 60.269183255835436,
+      "foreground_hue_deg": 24.399333945442354
+    },
+    "baseline__16": {
+      "clip_text_target": 24.20370876789093,
+      "clip_directional": 0.41970738768577576,
+      "clip_frame_consistency": 94.9013888835907,
+      "warp_error": 18.57873152911474,
+      "background_psnr_db": 23.689522228608382,
+      "foreground_change": 59.79874213836479,
+      "foreground_hue_deg": 26.618803552354738
+    },
+    "clean__16": {
+      "clip_text_target": 24.160684645175934,
+      "clip_directional": 0.41909050941467285,
+      "clip_frame_consistency": 96.18951678276062,
+      "warp_error": 13.11859189848529,
+      "background_psnr_db": 23.65715703609026,
+      "foreground_change": 49.29962030358394,
+      "foreground_hue_deg": 22.97444030068458
+    },
+    "clean_early8__16": {
+      "clip_text_target": 23.945915699005127,
+      "clip_directional": 0.42967888712882996,
+      "clip_frame_consistency": 98.32216501235962,
+      "warp_error": 16.640722970262086,
+      "background_psnr_db": 23.662064500438674,
+      "foreground_change": 57.61693090997254,
+      "foreground_hue_deg": 22.803452490327096
+    },
+    "confident__16": {
+      "clip_text_target": 23.586025834083557,
+      "clip_directional": 0.4210285246372223,
+      "clip_frame_consistency": 98.2954740524292,
+      "warp_error": 15.178318849508745,
+      "background_psnr_db": 23.661013166338986,
+      "foreground_change": 52.0534562331691,
+      "foreground_hue_deg": 23.642312273843682
+    },
+    "confident_early12__16": {
+      "clip_text_target": 23.52937161922455,
+      "clip_directional": 0.42683303356170654,
+      "clip_frame_consistency": 98.34938049316406,
+      "warp_error": 17.03636873653618,
+      "background_psnr_db": 23.686631955025774,
+      "foreground_change": 57.1693408493308,
+      "foreground_hue_deg": 24.697730538466914
+    },
+    "flow_latent__16": {
+      "clip_text_target": 23.728859424591064,
+      "clip_directional": 0.42562371492385864,
+      "clip_frame_consistency": 98.3990728855133,
+      "warp_error": 13.589373722425224,
+      "background_psnr_db": 23.619130430535733,
+      "foreground_change": 48.32990726228926,
+      "foreground_hue_deg": 24.666760486830892
+    },
+    "keyframe__16": {
+      "clip_text_target": 23.966675996780396,
+      "clip_directional": 0.4268980622291565,
+      "clip_frame_consistency": 98.11404943466187,
+      "warp_error": 14.827091003460172,
+      "background_psnr_db": 23.639369613011368,
+      "foreground_change": 52.33692248189553,
+      "foreground_hue_deg": 25.059549501147885
+    },
+    "repo_head__08": {
+      "clip_text_target": 23.88584613800049,
+      "clip_directional": 0.4359058737754822,
+      "clip_frame_consistency": 97.32828140258789,
+      "warp_error": 17.930550540888248,
+      "background_psnr_db": 23.621661652909722,
+      "foreground_change": 59.60771775178158,
+      "foreground_hue_deg": 21.599977704989477
+    },
+    "repo_head__16": {
+      "clip_text_target": 23.821832239627838,
+      "clip_directional": 0.42365795373916626,
+      "clip_frame_consistency": 97.6422667503357,
+      "warp_error": 16.831692064765004,
+      "background_psnr_db": 23.744612552269867,
+      "foreground_change": 59.91631958575425,
+      "foreground_hue_deg": 27.073295873976054
+    },
+    "single_mid__16": {
+      "clip_text_target": 23.65437150001526,
+      "clip_directional": 0.42387503385543823,
+      "clip_frame_consistency": 97.95644283294678,
+      "warp_error": 16.38151892021447,
+      "background_psnr_db": 23.75572229314024,
+      "foreground_change": 55.23977085443959,
+      "foreground_hue_deg": 24.766352817127913
+    }
+  },
+  "source_clip_frame_consistency": 98.5882818698883,
+  "source_warp_error": 5.795194006743388,
+  "source_foreground_hue_deg": 21.09715391761029
+}

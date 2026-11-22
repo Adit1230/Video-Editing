@@ -1,0 +1,215 @@
+{
+  "shared_foreground_fraction": 0.26081275939941406,
+  "runs": {
+    "baseline__16": {
+      "clip_text_target": 24.02384728193283,
+      "clip_directional": 0.4202196002006531,
+      "clip_frame_consistency": 97.15332388877869,
+      "warp_error": 16.985688202467546,
+      "background_psnr_db": 23.609526852201164,
+      "foreground_change": 60.49104066186166,
+      "foreground_hue_deg": 26.61792267358671
+    },
+    "repo_head__16": {
+      "clip_text_target": 23.767489194869995,
+      "clip_directional": 0.4236818253993988,
+      "clip_frame_consistency": 98.07634353637695,
+      "warp_error": 16.013171852138594,
+      "background_psnr_db": 23.6528442508936,
+      "foreground_change": 60.13199552015031,
+      "foreground_hue_deg": 26.978933335601802
+    },
+    "clean__16": {
+      "clip_text_target": 24.080386757850647,
+      "clip_directional": 0.4211575388908386,
+      "clip_frame_consistency": 97.39093780517578,
+      "warp_error": 11.954478529485282,
+      "background_psnr_db": 23.579912237268395,
+      "foreground_change": 49.53552448563014,
+      "foreground_hue_deg": 23.072739894210354
+    },
+    "confident__16": {
+      "clip_text_target": 23.518049716949463,
+      "clip_directional": 0.4170656204223633,
+      "clip_frame_consistency": 98.3076274394989,
+      "warp_error": 13.787137589830389,
+      "background_psnr_db": 23.569457069636776,
+      "foreground_change": 52.35792843078814,
+      "foreground_hue_deg": 23.671268765802036
+    },
+    "flow_latent__16": {
+      "clip_text_target": 23.682093620300293,
+      "clip_directional": 0.4234263598918915,
+      "clip_frame_consistency": 98.72640371322632,
+      "warp_error": 12.171808708744681,
+      "background_psnr_db": 23.54217392817176,
+      "foreground_change": 48.53534420780723,
+      "foreground_hue_deg": 24.732420568975858
+    },
+    "clean_end60__16": {
+      "clip_text_target": 23.527860641479492,
+      "clip_directional": 0.4265536963939667,
+      "clip_frame_consistency": 98.08820486068726,
+      "warp_error": 13.9551005911321,
+      "background_psnr_db": 23.586804134273773,
+      "foreground_change": 55.65243122166227,
+      "foreground_hue_deg": 23.3098572316462
+    },
+    "clean_end80__16": {
+      "clip_text_target": 23.768305778503418,
+      "clip_directional": 0.42897137999534607,
+      "clip_frame_consistency": 97.97744154930115,
+      "warp_error": 12.937756354080351,
+      "background_psnr_db": 23.579754488011044,
+      "foreground_change": 52.26868332159178,
+      "foreground_hue_deg": 23.220588057494098
+    },
+    "clean_s15__16": {
+      "clip_text_target": 23.722827434539795,
+      "clip_directional": 0.4247197210788727,
+      "clip_frame_consistency": 98.82124066352844,
+      "warp_error": 13.111617250251156,
+      "background_psnr_db": 23.554964543393982,
+      "foreground_change": 51.65626944128324,
+      "foreground_hue_deg": 24.565711396551887
+    },
+    "clean_s25__16": {
+      "clip_text_target": 23.55714738368988,
+      "clip_directional": 0.42039453983306885,
+      "clip_frame_consistency": 98.37358593940735,
+      "warp_error": 12.396411324583926,
+      "background_psnr_db": 23.56622051280287,
+      "foreground_change": 49.142032912444215,
+      "foreground_hue_deg": 23.91595960141073
+    },
+    "clean_s50__16": {
+      "clip_text_target": 23.094424605369568,
+      "clip_directional": 0.37612903118133545,
+      "clip_frame_consistency": 97.04933762550354,
+      "warp_error": 10.999002769638333,
+      "background_psnr_db": 23.620719093227404,
+      "foreground_change": 48.54795859751802,
+      "foreground_hue_deg": 21.892549967124484
+    },
+    "confident_s100__16": {
+      "clip_text_target": 24.32962954044342,
+      "clip_directional": 0.40788376331329346,
+      "clip_frame_consistency": 97.541344165802,
+      "warp_error": 12.04456736557561,
+      "background_psnr_db": 23.549518150099267,
+      "foreground_change": 49.615123828103826,
+      "foreground_hue_deg": 23.849498225289903
+    },
+    "confident_s50__16": {
+      "clip_text_target": 23.59732985496521,
+      "clip_directional": 0.414612740278244,
+      "clip_frame_consistency": 98.37715029716492,
+      "warp_error": 12.995704898759762,
+      "background_psnr_db": 23.566548099306477,
+      "foreground_change": 51.197732256724315,
+      "foreground_hue_deg": 23.49127731397293
+    },
+    "confident_s70__16": {
+      "clip_text_target": 24.09966289997101,
+      "clip_directional": 0.41075611114501953,
+      "clip_frame_consistency": 97.65779376029968,
+      "warp_error": 12.600302644966744,
+      "background_psnr_db": 23.54710638442633,
+      "foreground_change": 49.562554959446544,
+      "foreground_hue_deg": 24.04488959682272
+    },
+    "flow_latent_s15__16": {
+      "clip_text_target": 23.702682554721832,
+      "clip_directional": 0.4248228371143341,
+      "clip_frame_consistency": 98.73995780944824,
+      "warp_error": 13.720149045990754,
+      "background_psnr_db": 23.542095295350876,
+      "foreground_change": 52.77830885673512,
+      "foreground_hue_deg": 25.10402586521219
+    },
+    "flow_latent_s25__16": {
+      "clip_text_target": 23.58885407447815,
+      "clip_directional": 0.4245513081550598,
+      "clip_frame_consistency": 98.69115948677063,
+      "warp_error": 12.745208353791783,
+      "background_psnr_db": 23.535930453032677,
+      "foreground_change": 50.26574504597265,
+      "foreground_hue_deg": 24.867516373517386
+    },
+    "soft_s100__16": {
+      "clip_text_target": 19.838052988052368,
+      "clip_directional": 0.2578878402709961,
+      "clip_frame_consistency": 97.0127820968628,
+      "warp_error": 10.647532636189831,
+      "background_psnr_db": 23.60315817187339,
+      "foreground_change": 49.70268176809552,
+      "foreground_hue_deg": 22.86235493061531
+    },
+    "soft_s35__16": {
+      "clip_text_target": 23.49548637866974,
+      "clip_directional": 0.41552332043647766,
+      "clip_frame_consistency": 98.61502647399902,
+      "warp_error": 12.503054910113985,
+      "background_psnr_db": 23.57007612784222,
+      "foreground_change": 50.02860528550009,
+      "foreground_hue_deg": 23.84915850960215
+    },
+    "soft_s60__16": {
+      "clip_text_target": 24.08752292394638,
+      "clip_directional": 0.4178517758846283,
+      "clip_frame_consistency": 98.02219867706299,
+      "warp_error": 11.7930072685983,
+      "background_psnr_db": 23.559885562684894,
+      "foreground_change": 48.409531241532555,
+      "foreground_hue_deg": 23.87204599814526
+    },
+    "soft_s60_end80__16": {
+      "clip_text_target": 23.436933755874634,
+      "clip_directional": 0.4209468960762024,
+      "clip_frame_consistency": 98.49770069122314,
+      "warp_error": 12.880924485039587,
+      "background_psnr_db": 23.581286035346373,
+      "foreground_change": 52.00806698097869,
+      "foreground_hue_deg": 23.481794852138048
+    },
+    "tokenflow_k4__16": {
+      "clip_text_target": 24.185475707054138,
+      "clip_directional": 0.4257219433784485,
+      "clip_frame_consistency": 98.63454699516296,
+      "warp_error": 14.960967590902493,
+      "background_psnr_db": 23.634020410026594,
+      "foreground_change": 56.86171968424284,
+      "foreground_hue_deg": 24.66725764829542
+    },
+    "tokenflow_k4_e50__16": {
+      "clip_text_target": 24.0237295627594,
+      "clip_directional": 0.42238232493400574,
+      "clip_frame_consistency": 98.20832014083862,
+      "warp_error": 15.945852084532312,
+      "background_psnr_db": 23.622681946660133,
+      "foreground_change": 59.35871421087809,
+      "foreground_hue_deg": 25.075317770072417
+    },
+    "tokenflow_k4_s60__16": {
+      "clip_text_target": 24.257218837738037,
+      "clip_directional": 0.4234674572944641,
+      "clip_frame_consistency": 98.72575402259827,
+      "warp_error": 15.41211523980011,
+      "background_psnr_db": 23.641590471995606,
+      "foreground_change": 58.83498076193574,
+      "foreground_hue_deg": 25.37335509044206
+    },
+    "tokenflow_k8__16": {
+      "clip_text_target": 23.97254705429077,
+      "clip_directional": 0.4273170828819275,
+      "clip_frame_consistency": 98.65974187850952,
+      "warp_error": 14.933998812758983,
+      "background_psnr_db": 23.635667302985905,
+      "foreground_change": 56.48276811358584,
+      "foreground_hue_deg": 24.797506926552675
+    }
+  },
+  "source_clip_frame_consistency": 98.7517237663269,
+  "source_warp_error": 4.3274738047245505,
+  "source_foreground_hue_deg": 21.131960080023923
+}

@@ -1,0 +1,25 @@
+import json,subprocess,base64,csv,html
+from pathlib import Path
+from IPython.display import HTML,display
+W=Path('/kaggle/working');py='/tmp/video_editing_runtime/modern_venv/bin/python'
+subprocess.run([py,str(W/'dense_common.py')],check=True)
+common=json.loads((W/'dense_common8_temporal_metrics.json').read_text());std=json.loads((W/'dense_common8_metrics.json').read_text())['runs'];audit=json.loads((W/'dense_sampling_audit.json').read_text())
+edges=json.loads((W/'dense_common8_detail.json').read_text())
+rows=[];tiles=[];names=['repo_head__08','baseline__08','repo_head__16','baseline__16','flow_latent__16','keyframe__16','clean__16','confident__16','single_mid__16','clean_early8__16','confident_early12__16']
+ffmpeg=subprocess.check_output([py,'-c','import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())'],text=True).strip()
+for name in names:
+ run=W/'dense_runs'/name;n=audit[name]['frame_count'];native=json.loads((W/f'dense_{n}_temporal_metrics.json').read_text())[name];r=json.loads((run/'run_report.json').read_text());stats=r.get('motion_stats',{});active=sum(stats.get(k,0) for k in ('latent_updates','keyframe_updates','attention_updates','feature_updates'))
+ expected=8 if name.startswith('clean_early8') else 12 if name.startswith('confident_early12') else 10 if name.startswith('single_mid') else 20 if name.startswith(('flow_latent','keyframe','clean','confident')) else 0
+ assert active==expected,(name,active,expected)
+ row=dict(name=name,frames=n,native_foreground_warp=native['foreground_warp']['mean'],native_source_warp=native['source_foreground_warp']['mean'],common8_foreground_warp=common[name]['foreground_warp']['mean'],edge_detail_relative_dense_baseline_percent=100*edges[name]/edges['baseline__16'],**std[name]);row['reduction_vs_dense_baseline_percent']=100*(1-row['common8_foreground_warp']/common['baseline__16']['foreground_warp']['mean']);rows.append(row)
+ preview=run/'preview.mp4';subprocess.run([ffmpeg,'-y','-loglevel','error','-i',str(run/'comparison.mp4'),'-vf','scale=768:-2','-c:v','libx264','-crf','22','-an',str(preview)],check=True)
+ tiles.append('<div><b>'+html.escape(name)+'</b><br><video controls loop muted playsinline width="480" src="data:video/mp4;base64,'+base64.b64encode(preview.read_bytes()).decode()+'"></video></div>')
+(W/'dense_summary.json').write_text(json.dumps(rows,indent=2))
+subprocess.run([py,str(W/'dense_mosaic.py')],check=True)
+video=base64.b64encode((W/'dense_comparison.mp4').read_bytes()).decode();cols=['name','frames','native_foreground_warp','common8_foreground_warp','reduction_vs_dense_baseline_percent','edge_detail_relative_dense_baseline_percent','clip_text_target','clip_directional','foreground_change','background_psnr_db']
+report='<h1>Denser sampling, same source interval</h1><p>Flower red→blue; 512px; 20 denoising steps; seed0. Sixteen distinct native frames versus eight over the same fixed interval. repo_head runs unmodified repository commit 9cdf147, with matched task configuration and the same pinned modern runtime. baseline runs our self/reference/previous attention with no motion correction. All other 16-frame methods use that baseline. All variants share source data and task controls; there is no input interpolation. Common8 metrics evaluate corresponding timestamps, so smaller native frame gaps cannot by themselves explain an improvement. Eight-frame panels hold each frame for two display ticks only to synchronize playback in the denser-rate grid.</p><video controls loop muted playsinline width="1280" style="max-width:100%" src="data:video/mp4;base64,'+video+'"></video><div style="display:grid;grid-template-columns:repeat(2,minmax(480px,1fr));gap:12px">'+''.join(tiles)+'</div>'
+report+='<table border=1><tr>'+''.join('<th>'+c+'</th>' for c in cols)+'</tr>'+''.join('<tr>'+''.join('<td>'+html.escape(str(round(r[c],4) if isinstance(r[c],float) else r[c]))+'</td>' for c in cols)+'</tr>' for r in rows)+'</table><p>Edge detail is foreground absolute Laplacian relative to the dense baseline and responds to texture/color as well as sharpness. One short clip and seed; flow residual and CLIP are quality proxies, not proof of ghost-free editing. Original-repo snapshot means the unmodified project commit with matched experiment settings, not a reproduction of published FateZero defaults.</p>'
+(W/'dense_report.html').write_text(report)
+with (W/'dense_summary.csv').open('w') as f:
+ w=csv.DictWriter(f,fieldnames=cols,extrasaction='ignore');w.writeheader();w.writerows(rows)
+nb=dict(nbformat=4,nbformat_minor=5,metadata={'kernelspec':{'name':'python3','display_name':'Python 3','language':'python'}},cells=[dict(cell_type='code',id='dense-results',metadata={},execution_count=1,source='from IPython.display import HTML,display\nfrom pathlib import Path\ndisplay(HTML(Path("/kaggle/working/dense_report.html").read_text()))',outputs=[dict(output_type='display_data',metadata={},data={'text/html':report,'text/plain':'Dense sampling comparison'})])]);(W/'dense-results.ipynb').write_text(json.dumps(nb));display(HTML(report));print('REPORT_COMPLETE',len(rows))

@@ -1,0 +1,53 @@
+{
+  "shared_foreground_fraction": 0.2978079044117647,
+  "runs": {
+    "e1_original__17": {
+      "clip_text_target": 26.17170512676239,
+      "clip_directional": 0.36796119809150696,
+      "clip_frame_consistency": 98.44391942024231,
+      "warp_error": 11.27770515858386,
+      "background_psnr_db": 19.721723124884832,
+      "foreground_change": 63.02245896236175,
+      "foreground_hue_deg": 29.406567789784223
+    },
+    "e2_inversion__17": {
+      "clip_text_target": 26.003921031951904,
+      "clip_directional": 0.3305150270462036,
+      "clip_frame_consistency": 96.92835807800293,
+      "warp_error": 13.256999142306348,
+      "background_psnr_db": 24.668426555833733,
+      "foreground_change": 63.13419436518121,
+      "foreground_hue_deg": 33.72262519721182
+    },
+    "e3_replay_allrows__17": {
+      "clip_text_target": 26.17170512676239,
+      "clip_directional": 0.36796119809150696,
+      "clip_frame_consistency": 98.44391942024231,
+      "warp_error": 11.27770515858386,
+      "background_psnr_db": 19.721723124884832,
+      "foreground_change": 63.02245896236175,
+      "foreground_hue_deg": 29.406567789784223
+    },
+    "e4_inversion_allrows__17": {
+      "clip_text_target": 26.003921031951904,
+      "clip_directional": 0.3305150270462036,
+      "clip_frame_consistency": 96.92835807800293,
+      "warp_error": 13.256999142306348,
+      "background_psnr_db": 24.668426555833733,
+      "foreground_change": 63.13419436518121,
+      "foreground_hue_deg": 33.72262519721182
+    },
+    "e5_inversion_allrows_allblocks__17": {
+      "clip_text_target": 25.36352276802063,
+      "clip_directional": 0.3678494989871979,
+      "clip_frame_consistency": 98.31068515777588,
+      "warp_error": 7.731697452347555,
+      "background_psnr_db": 26.17335751458208,
+      "foreground_change": 43.05172815667378,
+      "foreground_hue_deg": 31.193296040469917
+    }
+  },
+  "source_clip_frame_consistency": 99.0013837814331,
+  "source_warp_error": 4.401596963148581,
+  "source_foreground_hue_deg": 21.078669602883412
+}

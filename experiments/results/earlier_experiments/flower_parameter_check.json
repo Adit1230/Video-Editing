@@ -1,0 +1,68 @@
+{
+  "baseline": [
+    "blend_dilate",
+    "cross_replace",
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "self_replace",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ],
+  "flow_latent": [
+    "blend_dilate",
+    "cross_replace",
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "self_replace",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ],
+  "keyframe": [
+    "blend_dilate",
+    "cross_replace",
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "self_replace",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ],
+  "clean": [
+    "blend_dilate",
+    "cross_replace",
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "self_replace",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ],
+  "confident": [
+    "blend_dilate",
+    "cross_replace",
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "self_replace",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ],
+  "single_mid": [
+    "blend_dilate",
+    "cross_replace",
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "self_replace",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ]
+}

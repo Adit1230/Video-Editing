@@ -1,0 +1,172 @@
+[
+ {
+  "run": "cogvideox_recon",
+  "steps": 25,
+  "iterations": 3,
+  "recon_vs_source_psnr": 18.648899277645942,
+  "recon_vs_source_mad": 20.3496150970459,
+  "edit_vs_recon_mad": 18.63252067565918,
+  "edit_vs_source_psnr": 14.872800760652247,
+  "edit_vs_source_mad": 29.576440811157227
+ },
+ {
+  "run": "plain_it8",
+  "steps": 25,
+  "iterations": 8,
+  "recon_vs_source_psnr": 15.993780814108726,
+  "recon_vs_source_mad": 28.596664428710938,
+  "edit_vs_recon_mad": 0.0,
+  "edit_vs_source_psnr": 15.993780814108726,
+  "edit_vs_source_mad": 28.596664428710938
+ },
+ {
+  "run": "plain_s50_it4",
+  "steps": 50,
+  "iterations": 4,
+  "recon_vs_source_psnr": 20.01403592241435,
+  "recon_vs_source_mad": 16.52906036376953,
+  "edit_vs_recon_mad": 0.0,
+  "edit_vs_source_psnr": 20.01403592241435,
+  "edit_vs_source_mad": 16.52906036376953
+ },
+ {
+  "run": "plain_it1",
+  "steps": 25,
+  "iterations": 1,
+  "recon_vs_source_psnr": 18.224143815468963,
+  "recon_vs_source_mad": 23.53713607788086,
+  "edit_vs_recon_mad": 0.0,
+  "edit_vs_source_psnr": 18.224143815468963,
+  "edit_vs_source_mad": 23.53713607788086
+ },
+ {
+  "run": "plain_it2",
+  "steps": 25,
+  "iterations": 2,
+  "recon_vs_source_psnr": 14.315892497210088,
+  "recon_vs_source_mad": 36.05635070800781,
+  "edit_vs_recon_mad": 0.0,
+  "edit_vs_source_psnr": 14.315892497210088,
+  "edit_vs_source_mad": 36.05635070800781
+ },
+ {
+  "run": "plain_fp32_it3",
+  "steps": 25,
+  "iterations": 3,
+  "recon_vs_source_psnr": 18.6566144857831,
+  "recon_vs_source_mad": 20.341751098632812,
+  "edit_vs_recon_mad": 0.0,
+  "edit_vs_source_psnr": 18.6566144857831,
+  "edit_vs_source_mad": 20.341751098632812
+ },
+ {
+  "run": "plain_noattn_it3",
+  "steps": 25,
+  "iterations": 3,
+  "recon_vs_source_psnr": 18.651182519703468,
+  "recon_vs_source_mad": 20.343597412109375,
+  "edit_vs_recon_mad": 0.0,
+  "edit_vs_source_psnr": 18.651182519703468,
+  "edit_vs_source_mad": 20.343597412109375
+ },
+ {
+  "run": "trace_it8_r05",
+  "steps": 25,
+  "iterations": 8,
+  "recon_vs_source_psnr": 19.802047507275528,
+  "recon_vs_source_mad": 17.48978614807129,
+  "edit_vs_recon_mad": 0.0,
+  "edit_vs_source_psnr": 19.802047507275528,
+  "edit_vs_source_mad": 17.48978614807129
+ },
+ {
+  "run": "plain_it16_r05",
+  "steps": 25,
+  "iterations": 16,
+  "recon_vs_source_psnr": 18.478801244910656,
+  "recon_vs_source_mad": 19.7305908203125,
+  "edit_vs_recon_mad": 0.0,
+  "edit_vs_source_psnr": 18.478801244910656,
+  "edit_vs_source_mad": 19.7305908203125
+ },
+ {
+  "run": "anderson4_it8",
+  "steps": 25,
+  "iterations": 8,
+  "recon_vs_source_psnr": 18.51209195821963,
+  "recon_vs_source_mad": 19.797704696655273,
+  "edit_vs_recon_mad": 0.0,
+  "edit_vs_source_psnr": 18.51209195821963,
+  "edit_vs_source_mad": 19.797704696655273
+ },
+ {
+  "run": "anderson4_it8_r05",
+  "steps": 25,
+  "iterations": 8,
+  "recon_vs_source_psnr": 18.69886918079592,
+  "recon_vs_source_mad": 19.280607223510742,
+  "edit_vs_recon_mad": 0.0,
+  "edit_vs_source_psnr": 18.69886918079592,
+  "edit_vs_source_mad": 19.280607223510742
+ },
+ {
+  "run": "v1_plain",
+  "steps": 25,
+  "iterations": 3,
+  "recon_vs_source_psnr": 26.173321384221964,
+  "recon_vs_source_mad": 7.987534523010254,
+  "edit_vs_recon_mad": 19.155115127563477,
+  "edit_vs_source_psnr": 18.651182519703468,
+  "edit_vs_source_mad": 20.343597412109375
+ },
+ {
+  "run": "v2_attn_blend",
+  "steps": 25,
+  "iterations": 3,
+  "recon_vs_source_psnr": 26.173321384221964,
+  "recon_vs_source_mad": 7.987534523010254,
+  "edit_vs_recon_mad": 15.521124839782715,
+  "edit_vs_source_psnr": 20.107097325080346,
+  "edit_vs_source_mad": 17.03437614440918
+ },
+ {
+  "run": "v3_repo_edit_null",
+  "steps": 25,
+  "iterations": 3,
+  "recon_vs_source_psnr": 26.173321384221964,
+  "recon_vs_source_mad": 7.987534523010254,
+  "edit_vs_recon_mad": 19.840999603271484,
+  "edit_vs_source_psnr": 17.662249619442196,
+  "edit_vs_source_mad": 21.88574981689453
+ },
+ {
+  "run": "v3b_repo_fractions_g1",
+  "steps": 25,
+  "iterations": 3,
+  "recon_vs_source_psnr": 26.173321384221964,
+  "recon_vs_source_mad": 7.987534523010254,
+  "edit_vs_recon_mad": 15.983015060424805,
+  "edit_vs_source_psnr": 19.93730855206619,
+  "edit_vs_source_mad": 17.460798263549805
+ },
+ {
+  "run": "v4_all_rows",
+  "steps": 25,
+  "iterations": 3,
+  "recon_vs_source_psnr": 26.173321384221964,
+  "recon_vs_source_mad": 7.987534523010254,
+  "edit_vs_recon_mad": 15.521124839782715,
+  "edit_vs_source_psnr": 20.107097325080346,
+  "edit_vs_source_mad": 17.03437614440918
+ },
+ {
+  "run": "v5_all_blocks_all_rows",
+  "steps": 25,
+  "iterations": 3,
+  "recon_vs_source_psnr": 26.173321384221964,
+  "recon_vs_source_mad": 7.987534523010254,
+  "edit_vs_recon_mad": 1.9578094482421875,
+  "edit_vs_source_psnr": 26.02837988637242,
+  "edit_vs_source_mad": 8.101789474487305
+ }
+]

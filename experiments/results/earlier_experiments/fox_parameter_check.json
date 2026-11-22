@@ -1,0 +1,50 @@
+{
+  "baseline": [
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ],
+  "flow_latent": [
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ],
+  "keyframe": [
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ],
+  "clean": [
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ],
+  "confident": [
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ],
+  "single_mid": [
+    "edit_words",
+    "mask_prompt",
+    "output_dir",
+    "source_prompt",
+    "target_prompt",
+    "video_path"
+  ]
+}

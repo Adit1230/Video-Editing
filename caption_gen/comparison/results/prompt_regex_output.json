@@ -1,0 +1,24 @@
+{
+  "version": "regex",
+  "instruction": "Change the brown bear on the rock against a wall to a tiger",
+  "spec": {
+    "op": "replace",
+    "src": "brown bear on the rock against a wall",
+    "tgt": "tiger",
+    "prep": null,
+    "loc": null,
+    "raw": "Change the brown bear on the rock against a wall to a tiger"
+  },
+  "source_prompt": "a video of a brown bear on the rock against a wall",
+  "target_prompt": "a video of a tiger on the rock against a wall",
+  "mask_words": {
+    "source": [
+      "bear"
+    ],
+    "target": [
+      "tiger"
+    ]
+  },
+  "global_edit": false,
+  "parsed": true
+}
