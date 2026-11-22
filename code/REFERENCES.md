@@ -58,3 +58,15 @@ PyTorch 2.0.1, Hugging Face Diffusers 0.11.1 and Transformers 4.25.1, OpenCV 4.1
 | Streaming throughput work (GPU-resident attention cache, replay-window-only recording, OOM fallback) | The package author's own engineering (`test_stream_performance.py`); no external source. The v3 app only turns profiling off and reports cache placement. |
 
 Note: the v3 interface no longer generates edited descriptions from instructions; the user types them. The example descriptions are FateZero's own source prompts, edited as in its `config/attribute` and `config/style` files, plus our style-first wording.
+
+## Temporal consistency (v4)
+
+- RAFT optical flow (Teed and Deng, ECCV 2020), via `torchvision.models.optical_flow.raft_large`: propagate.py.
+- Keyframe editing plus flow propagation follows the idea of Rerender-A-Video (Yang et al., SIGGRAPH Asia 2023) and
+  EbSynth (Jamriska et al., SIGGRAPH 2019); no code from either is used.
+- Partial noising and denoising (pass-1 refinement): SDEdit (Meng et al., ICLR 2022).
+- Masked re-render that resets latents outside the mask to their DDIM-inverted values (pass 2): DiffEdit (Couairon
+  et al., ICLR 2023).
+- Foreground warp error metric (score_v4.py): Lai et al., ECCV 2018.
+- Our own: reliability-ranked, non-averaging pixel selection with status carried along the frame chain, and the
+  second pass restricted to the propagation's own unreliable-pixel mask.

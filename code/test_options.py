@@ -19,7 +19,8 @@ class OptionTests(unittest.TestCase):
                     frames=9 if backend=='cogvideox_2b' else 4,mask_backend=mask,
                     mask_dir='/tmp/masks',mask_boxes=[[0,0,20,20]],mask_prompt='flowers')
                 validate_options(c)
-                self.assertEqual(modern_runtime(c),backend!='sd14' or mask!='attention')
+                # zero_temporal_bias (on in both profiles) also selects the modern runtime
+                self.assertEqual(modern_runtime(c),backend!='sd14' or mask!='attention' or bool(c.get('zero_temporal_bias')))
 
     def test_invalid_combinations(self):
         variants=[dict(backend='cogvideox_2b',frames=4),dict(mask_backend='sam2',mask_boxes=[],mask_points=[]),

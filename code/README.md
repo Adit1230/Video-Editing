@@ -222,6 +222,9 @@ change are diagnostics, not semantic success or temporal quality guarantees.
 - Attention replay and spatial-temporal mask mapping: attention_ext.py.
 - Segmentation/tracking/cache/previews: masks.py.
 - Shared modern inversion/edit loop: run_extended.py.
+- Temporal consistency (final method, v4): propagate.py (pass 1), second_pass.py (pass 2), score_v4.py (scoring).
+- Experimental, off by default: flow_traj.py (FLATTEN-style flow attention, motion paths), keyframe_control.py
+  (depth-ControlNet keyframe), temporal_constraint.py (change-matching optimisation).
 - Regression tests: test_options.py, test_inversion.py, selftest_extended.py.
 
 See VALIDATION.md for test evidence and limits. LEGACY_NOTES.md retains prior
@@ -413,3 +416,28 @@ and edited descriptions, picks an edit type and, for local edits, the edit-regio
 (and `metrics.py`) in the modern environment, starting from `configs/improved_<model>.json`. The edit type only sets the
 slider defaults (`EDIT_TYPES` in `app.py`); every value stays editable under Advanced. `stream_profile` is switched off for
 interface runs. See `REFERENCES.md` for sources.
+
+## Temporal consistency (final method, v4)
+
+Enabled by `"propagate": true, "second_pass": true` (the app sets these for local edits with SD1.4/SD2.1). After
+the normal edit, `run_extended.py` saves the plain result (`edited_unpropagated.mp4`, `edited_unpropagated_frames/`)
+and then runs:
+
+1. `propagate.py`: the middle edited frame is the keyframe. RAFT-large flow is computed on the source frames; a
+   link is reliable if the forward-backward round trip is within `propagate_cycle_threshold` (1.5 px). Inside the
+   (dilated) object mask each pixel is copied from the keyframe, else from the finished neighbour
+   (`propagate_chain`), else moved by a Gaussian-smoothed motion field (`propagate_smooth_sigma` 24). An SDEdit-style
+   refinement (`propagate_strength` .45) pins copied latents for `propagate_pin_fraction` (.8) of the steps.
+   Writes `propagation.json`, `propagated_carried.mp4`, `propagated_holes.mp4` and `edited_pass1.mp4`.
+2. `second_pass.py`: the pass-1 video is fixed-point-inverted with the target prompt to `second_pass_strength`
+   (.5) of the schedule, keeping every latent. Denoising (CFG `second_pass_guidance` 5) redraws only pixels that
+   were not copied exactly plus `second_pass_margin` (16 px); after each step the rest is reset to the inversion
+   trajectory. Writes `second_pass.json` and `second_pass_mask.mp4`.
+
+Score a finished run against its own plain edit with
+`python score_v4.py <run dir> [...] --output scores.json` (foreground warp error with a cycle check, flicker
+reduction, source-colour share, band-pass detail, CLIP text/directional, background PSNR).
+
+Options that were tried and are kept off by default because they made results worse or did not help:
+`propagate_sample_once`, `keyframe_control`, `keyframe_decast`, `second_pass_mode: "attention"`, `second_keyframe`,
+`flow_attention`, `temporal_constraint`.

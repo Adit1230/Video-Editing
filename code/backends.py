@@ -50,10 +50,23 @@ class ImageAttentionProcessor:
         q,k,v=attn.to_q(hidden_states),attn.to_k(context),attn.to_v(context)
         b,n,dim=q.shape
         f=self.owner.context.frames
+        flow=getattr(self.owner,'flow',None)
+        side=int(round(n**.5))
+        use_flow=(not cross and flow is not None and side*side==n and side in flow and flow[side][0].shape[0]==f
+                  and b%f==0)
+        if use_flow:k_frame=k
         if not cross and dim>=self.owner.least_channel:
+            anchors=self.owner.recorder.c.get('anchor_frames',['middle'])
             def middle(x):
                 x=x.reshape(b//f,f,-1,dim)
-                return x[:,(f-1)//2:(f-1)//2+1].expand(-1,f,-1,-1).reshape(b,-1,dim)
+                if list(anchors)==['middle']:
+                    return x[:,(f-1)//2:(f-1)//2+1].expand(-1,f,-1,-1).reshape(b,-1,dim)
+                # Multi-anchor cross-frame attention (Text2Video-Zero / Rerender-A-Video):
+                # each frame attends to the union of the chosen anchor frames' tokens.
+                idx=torch.arange(f,device=x.device)
+                pick={'middle':torch.full_like(idx,(f-1)//2),'first':torch.zeros_like(idx),
+                      'previous':(idx-1).clamp_min(0),'next':(idx+1).clamp_max(f-1),'self':idx}
+                return torch.cat([x[:,pick[a]] for a in anchors],2).reshape(b,-1,dim)
             k,v=middle(k),middle(v)
         def split(x):return x.reshape(b,-1,attn.heads,dim//attn.heads).transpose(1,2)
         q,k,v=split(q),split(k),split(v)
@@ -85,6 +98,16 @@ class ImageAttentionProcessor:
                 side=int(n**.5)
                 r.put(self.name+'/heat',F.interpolate(heat.reshape(f,1,side,side),size=(32,32),mode='bilinear',align_corners=False))
         else:y=bounded_sdpa(q,k,v,r.c['attention_query_chunk'])
+        if use_flow:
+            # FLATTEN-style flow-guided attention (Cong et al., ICLR 2024), applied after the frame attention:
+            # each patch re-aggregates the attention outputs along its own optical-flow trajectory.
+            from flow_traj import flow_attention
+            kf=split(k_frame)
+            if attn.norm_k is not None:kf=attn.norm_k(kf)
+            index,valid=flow[side]
+            strength=float(r.c.get('flow_strength',1.))
+            yf=flow_attention(q,kf,y,index.to(q.device),valid.to(q.device),f,attn.scale)
+            y=y+strength*(yf-y)
         y=y.transpose(1,2).reshape(b,n,dim)
         y=attn.to_out[1](attn.to_out[0](y))
         if attn.residual_connection:y=y+residual

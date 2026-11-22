@@ -39,7 +39,7 @@ def inverse_ddim(epsilon,t,previous,scheduler):
 def inversion_key(c,paths,checkpoint_identity):
     keys=('backend','model_id','model_revision','source_prompt','steps','size','frames','seed',
           'inversion_method','inversion_iterations','inversion_relaxation','cache_attention',
-          'sparse_least_channel','zero_temporal_bias','attention_storage','attention_layers','attention_heads','attention_max_queries','attention_query_chunk','edit_words','vae_fp32')
+          'sparse_least_channel','zero_temporal_bias','anchor_frames','flow_attention','flow_strength','flow_method','motion_from_mask','motion_sigma','attention_storage','attention_layers','attention_heads','attention_max_queries','attention_query_chunk','edit_words','vae_fp32')
     if c.get('attention_storage')=='stream':
         keys=tuple(k for k in keys if k not in ('cache_attention','attention_layers','attention_heads','attention_max_queries','attention_query_chunk','edit_words'))
     h=hashlib.sha256(json.dumps({k:c.get(k) for k in keys},sort_keys=True).encode())
@@ -89,6 +89,8 @@ class ExtendedEditor:
 
     def target_parameters(self,prompt):
         negative=self.c['source_prompt'] if self.c.get('negative_prompt_inversion',False) else self.c.get('negative_prompt','')
+        extra=self.c.get('negative_extra','')  # e.g. 'blue fur, blue tint': appended to the negative text
+        if extra:negative=f'{negative}, {extra}' if negative else extra
         return dict(prompt=prompt,negative_prompt=negative,guidance=self.c['guidance'],eta=0.)
 
     def source_prediction(self,latent,t,embeddings,scheduler=None):
@@ -249,6 +251,18 @@ def main(config):
         recorder=SourceAttention(root,c['steps'],c,mask)
         recorder.disk_manager=cache_disk
         backend=load_backend(c,recorder,source,revision)
+        if c.get('flow_attention',False):
+            if c['backend']=='cogvideox_2b':raise ValueError('flow_attention needs an image backbone (sd14/sd21)')
+            from flow_traj import trajectories
+            side=c['size']//8
+            object_masks=None
+            if c.get('motion_from_mask',False):
+                if mask is None:raise ValueError('motion_from_mask needs a segmentation mask (sam2/grounded_sam2/file)')
+                object_masks=(mask[:,0] if mask.ndim==4 else mask).float()
+            backend.pipe.unet.flow=trajectories([im.resize((c['size'],c['size'])) for im in images],
+                grids=tuple(side>>k for k in range(4)),device=str(device),method=c.get('flow_method','raft'),
+                masks=object_masks,motion_sigma=c.get('motion_sigma',12.),mask_paths=c.get('motion_from_mask',False),
+                paths_out=out/'motion_paths.mp4')
         backend.scheduler.set_timesteps(c['steps'],device=device)
         recorder.tokens=source_tokens(backend,c['source_prompt'],c.get('edit_words',[]))
         if c['mask_backend'] in ('attention','hybrid') and c.get('edit_words') and not recorder.tokens:
@@ -297,12 +311,61 @@ def main(config):
                 export_video(reconstruction,out/'reconstruction.mp4',fps)
             if not stream:result=backend.decode(editor.denoise(noisy,c['target_prompt'],edit=True))[:len(images)]
         if len(result)!=len(images):raise RuntimeError('Native decoder frame count does not match source')
+        if c.get('propagate',False):
+            # Keyframe edit carried along the source motion; SD only fills newly visible areas (propagate.py).
+            from propagate import propagate
+            raw=out/'edited_unpropagated_frames';raw.mkdir(exist_ok=True)
+            for i,image in enumerate(result):image.save(raw/f'{i:05d}.png')
+            export_video(result,out/'edited_unpropagated.mp4',fps)
+            object_mask=mask if mask is not None and c['mask_backend'] not in ('attention','hybrid') else editor.consensus_mask()
+            if object_mask is not None and object_mask.ndim==3:object_mask=object_mask[:,None]
+            if object_mask is not None:object_mask=mask_grid(object_mask.float(),(len(images),c['size'],c['size']))[:,None]
+            result,prop_stats,prop_info=propagate(backend,editor,c,result,images,object_mask,device,out=out,fps=fps)
+            (out/'propagation.json').write_text(json.dumps(prop_stats,indent=2))
+            if c.get('second_pass',False):
+                # Pass 2: invert the propagated tiger video part-way with the target prompt and re-render only the
+                # regions pass 1 could not copy reliably (second_pass.py).
+                from second_pass import second_pass,second_pass_attention
+                export_video(result,out/'edited_pass1.mp4',fps)
+                run_pass=second_pass_attention if c.get('second_pass_mode','plain')=='attention' else second_pass
+                result,pass2_stats=run_pass(backend,editor,c,result,prop_info,device,out=out,fps=fps)
+                (out/'second_pass.json').write_text(json.dumps(pass2_stats,indent=2))
+            if c.get('second_keyframe',False):
+                # Keyframe 2 = a pass-2 frame whose head was redrawn once; later frames copy from it (propagate.py).
+                from propagate import second_keyframe
+                export_video(result,out/'edited_one_keyframe.mp4',fps)
+                result,key2_stats=second_keyframe(c,result,images,prop_info,device,out=out,fps=fps)
+                (out/'second_keyframe.json').write_text(json.dumps(key2_stats,indent=2))
+        if c.get('temporal_constraint',False):
+            # Make neighbouring edited frames change the way the source frames change (see temporal_constraint.py).
+            from temporal_constraint import constrain
+            raw=out/'edited_unconstrained_frames';raw.mkdir(exist_ok=True)
+            for i,image in enumerate(result):image.save(raw/f'{i:05d}.png')
+            export_video(result,out/'edited_unconstrained.mp4',fps)
+            result,tc_stats=constrain(result,images,str(device),strength=c.get('temporal_strength',4.),
+                colour_weight=c.get('temporal_colour_weight',1.),edge_weight=c.get('temporal_edge_weight',1.),
+                iterations=c.get('temporal_iterations',300))
+            (out/'temporal_constraint.json').write_text(json.dumps(tc_stats,indent=2))
+            print('Temporal constraint:',tc_stats,flush=True)
         if c['mask_composite']:
             # Explicit optional pixel compositing, independently selectable from diffusion masking.
             raw=out/'edited_uncomposited_frames';raw.mkdir(exist_ok=True)
             for i,image in enumerate(result):image.save(raw/f'{i:05d}.png')
-            result=[Image.composite(edit,src,Image.fromarray((m[0].numpy()*255).round().astype('uint8')))
-                    for edit,src,m in zip(result,images,mask)]
+            # Paste original pixels outside the edit region so the background never flickers.
+            # Attention masks use the consensus over denoising steps; all masks are smoothed over time.
+            from attention_ext import temporal_smooth
+            from PIL import ImageFilter
+            soft=mask if mask is not None and c['mask_backend'] not in ('attention','hybrid') else editor.consensus_mask()
+            if soft is None:raise RuntimeError('mask_composite needs a mask (region words or segmentation)')
+            if soft.ndim==3:soft=soft[:,None]
+            soft=mask_grid(soft.float(),(len(images),c['size'],c['size'])).cpu()
+            soft=temporal_smooth(soft,c.get('mask_temporal_radius',0))
+            def alpha(m):
+                im=Image.fromarray((m.numpy().clip(0,1)*255).round().astype('uint8'))
+                if c['composite_dilate']:im=im.filter(ImageFilter.MaxFilter(2*int(c['composite_dilate'])+1))
+                if c['composite_feather']:im=im.filter(ImageFilter.GaussianBlur(float(c['composite_feather'])))
+                return im
+            result=[Image.composite(edit,src.resize(edit.size),alpha(m)) for edit,src,m in zip(result,images,soft)]
         # Export the mask actually selected for editing, including attention masks.
         saved_mask=mask if c['mask_backend'] not in ('attention','hybrid') else editor.consensus_mask()
         masks_dir=out/'masks';masks_dir.mkdir(exist_ok=True)

@@ -11,6 +11,15 @@ from engine import align_tokens
 from cache_manager import atomic_save
 
 
+def temporal_smooth(mask, radius):
+    """[F,H,W] soft mask averaged over a +-radius frame window, so the edit region does not jump between frames."""
+    if mask is None or not radius or mask.shape[0] < 2: return mask
+    f, h, w = mask.shape
+    x = mask.float().permute(1, 2, 0).reshape(1, h*w, f)
+    x = F.avg_pool1d(x, 2*radius+1, 1, radius, count_include_pad=False)
+    return x.reshape(h, w, f).permute(2, 0, 1).contiguous()
+
+
 def mask_grid(mask, grid):
     """[frames,1,H,W] -> [latent_frames,h,w], conservatively pooling video time."""
     f, h, w = grid
@@ -223,10 +232,11 @@ class SourceAttention:
     def _effective_mask(self, grid, device):
         external = None if self.mask is None else mask_grid(self.mask,grid).to(device)
         heat = None if self.heat_mask is None else mask_grid(self.heat_mask,grid).to(device)
-        if self.c['mask_backend'] == 'attention': return heat
-        if self.c['mask_backend'] == 'hybrid' and heat is not None and external is not None:
-            return external*heat
-        return external
+        if self.c['mask_backend'] == 'attention': mask = heat
+        elif self.c['mask_backend'] == 'hybrid' and heat is not None and external is not None:
+            mask = external*heat
+        else: mask = external
+        return temporal_smooth(mask,self.c.get('mask_temporal_radius',0))
 
     def blend_mask(self, grid, device):
         # Keep external segmentation at latent resolution. Attention heat uses

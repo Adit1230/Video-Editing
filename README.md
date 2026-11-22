@@ -5,14 +5,19 @@ edited description while reusing the source's attention, so the structure, motio
 Training-free. A Gradio interface lets you upload a video, type the original and edited descriptions, and get the
 edited clip with quality metrics.
 
+**Final method (v4): temporal consistency.** For local edits, the edited middle frame is copied to every other
+frame along the source video's optical flow, and only the regions that cannot be copied are redrawn by a masked
+second diffusion pass. This cuts foreground flicker by 44-66 % on objects that keep their shape (bear to tiger
+-65.9 %, flower -54.5 %, swan -44.2 %) without losing detail or text alignment. It is on by default in the app.
+
 ## What is in this folder
 
 | Folder | Contents |
 |---|---|
 | `code/` | The final implementation: editing engine, streaming attention, backends (SD1.4, SD2.1, CogVideoX-2B), masks (attention, Grounded-SAM 2, hybrid), metrics, the Gradio app (`app.py`), configs and tests. Start with `code/README.md`. |
-| `notebooks/` | The Kaggle notebooks that were run: the interface (`video-editing-app-v3`), the two demo sweeps and the flower run. |
+| `notebooks/` | The Kaggle notebooks that were run: the interface (`video-editing-app-v3`), the two demo sweeps, the flower run, and the v4 temporal-consistency runs (`video-editing-v4-*`). |
 | `builders/` | The scripts that generate those notebooks, plus the example specification (`examples_app_v3.json`). |
-| `results/` | Every output and metric from the runs: videos, frames, per-run metrics and reports, sweep grids, and `all_metrics.csv`. |
+| `results/` | Every output and metric from the runs: videos, frames, per-run metrics and reports, sweep grids, and `all_metrics.csv`. `results/v4_temporal/` holds the final-method videos and scores. |
 
 ## Reproduce
 
@@ -53,10 +58,39 @@ Edits that failed and are not in the showcase: robotic dog, bus recolour, black 
 Demo sweep: 32 edits (19 local, 13 style) on FateZero's own demo clips, run with the v2 code. The interface test
 edits were run with v3, and their metrics match the sweep to about 0.02.
 
+## Temporal consistency (final method, v4)
+
+Plain diffusion-inversion editing flickers: the image model invents stripes, faces and edges anew in every frame.
+v4 fixes this by copying one edit through time instead of regenerating it:
+
+1. **Keyframe.** Run the edit above and keep only its middle frame.
+2. **Pass 1, flow propagation (`code/propagate.py`).** RAFT optical flow on the *source* video, with a
+   forward-backward cycle check (1.5 px). Each object pixel takes exactly one value: from the keyframe if that link
+   is reliable, else from the already finished neighbour frame, else moved with a smoothed motion field. Values are
+   never averaged. A light diffusion pass removes seams while copied latents stay pinned.
+3. **Pass 2, masked re-render (`code/second_pass.py`).** The pass-1 video is inverted half-way with the edited
+   description only. Denoising redraws just the pixels pass 1 could not copy (plus a 16 px margin); everything else
+   is reset to its inversion trajectory after every step, so it is reproduced exactly.
+
+Scores (`code/score_v4.py`; baseline = the plain edit from the same run; flicker = foreground warp error):
+
+| Clip | Plain edit | v4 | Source video | Flicker change | Detail kept | CLIP text (plain / v4) |
+|---|---|---|---|---|---|---|
+| Bear → tiger | 39.95 | **13.62** | 6.24 | **-65.9 %** | 101 % | 23.90 / 23.74 |
+| Red → blue flower | 3.52 | **1.60** | 1.94 | **-54.5 %** | 100 % | 28.75 / 29.26 |
+| Black swan → crystal swan | 14.90 | **8.31** | 9.82 | **-44.2 %** | 101 % | 27.99 / 27.89 |
+| Fox → wolf | 41.39 | 38.02 | 13.35 | -8.1 % | 107 % | 24.88 / 24.15 |
+| Kitten → ginger cat | 12.47 | 12.89 | 7.69 | +3.4 % | 100 % | 25.85 / 25.91 |
+
+It does not help when the object turns to show a view the keyframe never had (fox head turn) or with fast
+articulated motion (the kitten's legs). Approaches tried and dropped on the way (FLATTEN-style flow attention, a
+mask motion field, a depth-ControlNet keyframe, an attention-replay second pass, a second keyframe) are documented
+in `code/README.md`. In the app, untick *Temporal consistency* to get the plain edit.
+
 ## Notes and limits
 
 - **Sources:** `code/REFERENCES.md` lists the papers and code each part comes from, and which parts are our own.
-- **Speed:** a Standard-quality edit takes about 4–6 minutes on a T4 with the v3 streaming attention cache. v2 took 9–11 minutes.
+- **Speed:** a Standard-quality edit takes about 4–6 minutes on a T4 with the v3 streaming attention cache (v2 took 9–11). Temporal consistency adds about 1–2 minutes.
 - **Memory:** the v3 attention cache peaks near 12.5 GiB of the T4's 14.5 GiB. It falls back to CPU memory if the GPU runs out.
 - **Pretrained models are not included.** The code downloads Stable Diffusion 1.4 (and optionally 2.1, CogVideoX-2B, SAM 2 and Grounding DINO) from Hugging Face.
 - **Tuning:** the defaults for each edit type are in `code/app.py` (`EDIT_TYPES`). They come from the sweeps above, not from a formal benchmark.

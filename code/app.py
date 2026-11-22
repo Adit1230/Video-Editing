@@ -4,6 +4,9 @@ Runs in the notebook kernel (Gradio, OpenCV, Pillow). Each edit calls launch.py 
 isolated modern environment (torch 2.5, diffusers 0.35), so the interface never imports torch itself.
 Backbones (SD1.4, SD2.1, CogVideoX-2B) and mask sources (attention, Grounded-SAM 2, hybrid) come from
 options.py / run_extended.py; every edit starts from the package's "improved" profile.
+Temporal consistency (final method, v4): for local edits with the SD backbones the FateZero edit's middle frame is
+copied along the source video's optical flow (propagate.py) and only regions that cannot be copied are re-rendered in
+a masked second diffusion pass (second_pass.py).
 
 The edited description is typed by the user as-is: nothing in this file rewrites or generates prompts.
 """
@@ -96,6 +99,15 @@ def overlay(frame_path, mask_path, target):
     return str(target)
 
 
+def v4_settings(enabled):
+    """Config keys for the final method: keyframe propagation (pass 1) + masked second pass (pass 2)."""
+    if not enabled:
+        return dict(propagate=False, second_pass=False)
+    return dict(propagate=True, propagate_chain=True, propagate_sample_once=False, second_pass=True,
+                second_pass_mode='plain', second_pass_strength=.5, second_pass_margin=16, second_pass_guidance=5.,
+                keyframe_control=False, keyframe_decast=False, second_keyframe=False)
+
+
 def metrics_table(job, metrics, report):
     values = dict(metrics['runs'][job.name]) if metrics else {}
     values['reconstruction_psnr_db'] = report.get('reconstruction_psnr_db')
@@ -140,7 +152,7 @@ class Editor:
 
     def config(self, video, source, target, edit_type, region_words, backbone, mask_source, preset, frames,
                start_frame, seconds, guidance, self_replace, cross_replace, latent_blend, negative_inversion,
-               sharing, seed, reconstruct, output_dir):
+               sharing, seed, reconstruct, output_dir, temporal=False):
         backend = BACKBONES[backbone]
         config = json.loads((ROOT / 'configs' / f'improved_{backend}.json').read_text())
         family = 'native' if backend == 'cogvideox_2b' else 'image'
@@ -162,11 +174,13 @@ class Editor:
             stream_profile=False)  # the shipped configs profile with GPU syncs; ordinary runs should not
         if family == 'image':
             config.update(sparse_least_channel=SHARING[sharing], zero_temporal_bias=True)
+        # Keyframe propagation needs an object region and an image backbone; style edits change the whole frame.
+        config.update(v4_settings(bool(temporal and family == 'image' and region_words)))
         return config
 
     def edit(self, video, source, target, edit_type, region, backbone, mask_source, preset, frames, start, seconds,
              guidance, self_replace, cross_replace, latent_blend, negative_inversion, sharing, seed,
-             reconstruct, compute_metrics):
+             reconstruct, compute_metrics, temporal=True):
         """Generator yielding (log, comparison, edited, metrics rows, frames, mask overlays, zip, report)."""
         log = []
         empty = (None,) * 7
@@ -203,7 +217,7 @@ class Editor:
         shutil.copy(video, local_video)
         config = self.config(local_video, source, target, edit_type, region_words, backbone, mask_source, preset,
                              frames, start_frame, seconds, guidance, self_replace, cross_replace, latent_blend,
-                             negative_inversion, sharing, seed, reconstruct, job)
+                             negative_inversion, sharing, seed, reconstruct, job, temporal)
         (job / 'request.json').write_text(json.dumps(config, indent=2))
         log.append(f'Input: {width}x{height}, {count / fps:.1f} s at {fps:.1f} fps. Editing {config["frames"]} frames '
                    f'from {start:.1f}–{start + seconds:.1f} s with {backbone} ({preset}).')
@@ -211,6 +225,10 @@ class Editor:
         log.append(f'Edited:   {target}')
         if region_words:
             log.append(f'Edit region: {", ".join(region_words)} via {config["mask_backend"]} mask')
+        if config.get('propagate'):
+            log.append('Temporal consistency on: keyframe propagation + masked second pass (adds ~1-2 min).')
+        elif temporal:
+            log.append('Temporal consistency skipped: it needs a local edit with an SD backbone.')
         yield update()
         started = time.time()
         for _ in self._stream([self.python, str(ROOT / 'launch.py'), '--config', str(job / 'request.json')], log, 'Editing'):
@@ -239,7 +257,11 @@ class Editor:
                    'peak_gpu_GiB': round(report['peak_gpu_GiB'], 2), 'backend': config['backend'],
                    'mask_backend': config['mask_backend'], 'cache_key': report['cache_key'],
                    'reused_inversion': bool(report.get('cache_reused')), 'edit_type': edit_type,
-                   'edit_region_words': region_words, 'output_dir': str(job)}
+                   'edit_region_words': region_words, 'temporal_consistency': bool(config.get('propagate')),
+                   'output_dir': str(job)}
+        for name in ('propagation', 'second_pass'):
+            if (job / f'{name}.json').is_file():
+                summary[name] = json.loads((job / f'{name}.json').read_text())
         stats = report.get('attention_stats', {})
         if 'stream_peak_gpu_bytes' in stats:  # v3 streaming cache placement
             summary['attention_cache_peak_gpu_GiB'] = round(stats['stream_peak_gpu_bytes'] / 2**30, 2)
@@ -267,6 +289,12 @@ GUIDE = """
 Another edit of the same clip with the same original description reuses the inversion and is faster.
 If Grounded-SAM 2 finds nothing for the region words, switch *Edit region from* to *Attention*.
 If moving backgrounds warp, set *Cross-frame sharing* to *Deep layers only*.
+
+**Temporal consistency (on by default for local edits with SD 1.4/2.1).** The middle edited frame is copied to the
+other frames along the original video's optical flow (RAFT, forward-backward checked), and only the regions that
+cannot be copied are redrawn by a masked second diffusion pass. This removes most flicker on objects that keep
+their shape (e.g. bear to tiger: -66 % flicker); it helps less when the object turns or moves fast. The download
+also contains the plain edit (`edited_unpropagated.mp4`) and the first pass (`edited_pass1.mp4`) for comparison.
 """
 
 
@@ -282,11 +310,11 @@ def build_ui(editor, examples=(), showcase=()):
 
     def run_edit(video, source, target, edit_type, region, backbone, mask_source, preset, frames, start, seconds,
                  guidance, self_replace, cross_replace, latent_blend, negative_inversion, sharing, seed, reconstruct,
-                 compute_metrics):
+                 compute_metrics, temporal):
         try:
             yield from editor.edit(video, source, target, edit_type, region, backbone, mask_source, preset, frames,
                                    start, seconds, guidance, self_replace, cross_replace, latent_blend,
-                                   negative_inversion, sharing, seed, reconstruct, compute_metrics)
+                                   negative_inversion, sharing, seed, reconstruct, compute_metrics, temporal)
         except (ValueError, RuntimeError) as error:
             raise gr.Error(str(error)[-1500:])
 
@@ -315,6 +343,8 @@ def build_ui(editor, examples=(), showcase=()):
                         with gr.Row():
                             start = gr.Number(value=0, label='Clip start (s)', minimum=0)
                             seconds = gr.Number(value=1, label='Clip length (s)', minimum=.2)
+                        temporal = gr.Checkbox(value=True, label='Temporal consistency: keyframe propagation + masked '
+                                                                 'second pass (local edits, SD models)')
                         with gr.Accordion('Advanced', open=False):
                             with gr.Row():
                                 guidance = gr.Slider(3, 15, value=7.5, step=.5, label='Guidance scale')
@@ -357,6 +387,6 @@ def build_ui(editor, examples=(), showcase=()):
                          api_name='edit_defaults')
         run.click(run_edit, [video, source, target, edit_type, region, backbone, mask_source, preset, frames, start,
                              seconds, guidance, self_replace, cross_replace, latent_blend, negative_inversion, sharing,
-                             seed, reconstruct, compute_metrics],
+                             seed, reconstruct, compute_metrics, temporal],
                   [status, comparison, edited, metrics, gallery, masks, download, summary], api_name='edit')
     return demo

@@ -1,0 +1,52 @@
+[
+  {
+    "video": "bear_tiger__v4",
+    "source_prompt": "a brown bear walking on the rock against a wall",
+    "target_prompt": "a tiger walking on the rock against a wall",
+    "source_fg_flicker": 6.238814020591917,
+    "baseline_fatezero": {
+      "fg_flicker": 39.954,
+      "flicker_reduction_pct": 0.0,
+      "source_colour_pct": 35.5,
+      "detail_pct": 100.0,
+      "clip_text_target": 23.9,
+      "clip_directional": 0.434,
+      "background_psnr_db": 25.26
+    },
+    "v4": {
+      "fg_flicker": 13.622,
+      "flicker_reduction_pct": 65.9,
+      "source_colour_pct": 34.6,
+      "detail_pct": 101.2,
+      "clip_text_target": 23.74,
+      "clip_directional": 0.424,
+      "background_psnr_db": 24.89
+    },
+    "source_colour_pct_of_source": 90.5
+  },
+  {
+    "video": "flower_blue__v4",
+    "source_prompt": "a red flower bud on a green stem with purple-edged leaves, blurred garden background",
+    "target_prompt": "a blue flower bud on a green stem with purple-edged leaves, blurred garden background",
+    "source_fg_flicker": 1.944900504274951,
+    "baseline_fatezero": {
+      "fg_flicker": 3.523,
+      "flicker_reduction_pct": 0.0,
+      "source_colour_pct": 44.7,
+      "detail_pct": 100.0,
+      "clip_text_target": 28.75,
+      "clip_directional": 0.313,
+      "background_psnr_db": 36.31
+    },
+    "v4": {
+      "fg_flicker": 1.602,
+      "flicker_reduction_pct": 54.5,
+      "source_colour_pct": 45.1,
+      "detail_pct": 99.8,
+      "clip_text_target": 29.26,
+      "clip_directional": 0.313,
+      "background_psnr_db": 35.88
+    },
+    "source_colour_pct_of_source": 45.7
+  }
+]
